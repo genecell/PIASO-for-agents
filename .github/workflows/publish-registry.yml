@@ -35,12 +35,29 @@ jobs:
           p.write_text(json.dumps(d, indent=2) + "\n")
           print("server.json version ->", ver)
           PY
-      - name: Install mcp-publisher (latest linux/amd64)
+      # The publisher is pinned to one release and to that file's SHA-256, so this step asks GitHub's
+      # API nothing and can only ever run the file that was checked. It used to ask the API for the
+      # newest release and read the download address out of the answer; an answer without an
+      # address (an unauthenticated call refused on a shared runner, or a release whose files are
+      # not uploaded yet) left the address empty and the step failed (run 7, 2026-12-26). The
+      # registry's own guide also says to pin a release and not to follow the newest one.
+      # TO MOVE THE PIN: take both values from the same release. The hash is the line for
+      # mcp-publisher_linux_amd64.tar.gz in that release's registry_<version>_checksums.txt
+      # (https://github.com/modelcontextprotocol/registry/releases). Move it when the login below
+      # fails with "invalid audience": the registry then needs a newer publisher than this one.
+      - name: Install mcp-publisher (pinned release, checksum checked)
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.28
+          MCP_PUBLISHER_SHA256: 8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943
         run: |
-          url=$(curl -s https://api.github.com/repos/modelcontextprotocol/registry/releases/latest \
-            | grep -o 'https://[^"]*mcp-publisher[^"]*linux_amd64.tar.gz' | head -1)
-          echo "Downloading $url"
-          curl -L "$url" | tar xz mcp-publisher
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl --fail --location --silent --show-error --retry 3 --output "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/${archive}"
+          echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum --check -
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive"
+          ./mcp-publisher --version
       - name: Publish to the MCP Registry
         working-directory: mcp
         run: |
