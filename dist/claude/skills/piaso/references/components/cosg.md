@@ -22,8 +22,8 @@ install.packages("COSG", repos = "https://genecell.r-universe.dev")   # R binari
 # or: conda install -c conda-forge r-cosg      # or: remotes::install_github("genecell/COSGR")
 ```
 
-Blocks below were executed against **cosg 1.2.0** (Python) and **COSG 1.0.0** (R). Conda's
-`bioconda::cosg` lags PyPI — prefer pip.
+Blocks below were executed against **cosg 1.2.1** (Python) and **COSG 1.0.0** (R).
+`bioconda::cosg` had 1.2.1, the PyPI release, on 2026-12-21.
 
 ## Entry points
 
@@ -162,7 +162,7 @@ head(res$scores)
 
 ## Python ↔ R divergence table
 
-| Aspect | Python `cosg.cosg` (1.2.0) | R `cosg` (COSGR 1.0.0) | Consequence |
+| Aspect | Python `cosg.cosg` (1.2.1) | R `cosg` (COSGR 1.0.0) | Consequence |
 |---|---|---|---|
 | Data object | `AnnData` (cells × genes) **or `.cytome`** | `Seurat` / SCE (genes × cells) | different orientation / mental model |
 | Group labels | `groupby=` column (default `'CellTypes'`) | active `Idents()` — **no `groupby`** | R user must `Idents(obj) <-` first |
@@ -179,7 +179,8 @@ head(res$scores)
 Infer the language from the objects in the session: `.h5ad` / `AnnData` / `.cytome` / scanpy →
 **Python `cosg`**; Seurat object / `.rds` / `library(Seurat)` → **R `COSG`**. Ask when genuinely
 ambiguous. An R user who needs p-values or batch-aware markers can write a `.cytome` with the R
-`cytome` package (`write_cytome(obj, path)`) and run Python `cosg.cosg(path, groupby=, ...)` on it.
+`cytome` package (`write_cytome(obj, path)`; `assay = "RNA"` when the default assay is SCT, with
+cytome (R) ≥ 0.1.4) and run Python `cosg.cosg(path, groupby=, ...)` on it.
 
 ## Citation
 

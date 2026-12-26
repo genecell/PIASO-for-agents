@@ -49,9 +49,11 @@ Per-client details (uv prerequisite, PATH, Codex TOML, Zed shape) are in the rep
 
 ## Versions
 
-`piaso-mcp 0.1.0` — snapshot tested against piaso-tools 1.2.3 · cosg 1.2.0 · cytome 0.3.1 ·
-laris 0.13.0 · emergene 1.0.2 · cytorete 0.1.1 · COSGR 1.0.0 · cytome (R) 0.1.0 (2026-09-04).
-`0.0.x` served the July 2026 snapshot (five packages, scanpy-based workflows).
+`piaso-mcp 0.1.2` bundles hub v0.2.3, tested against piaso-tools 1.2.9 · cosg 1.2.1 · cytome 0.4.0 ·
+laris 0.17.1 · emergene 1.0.2 · cytorete 0.1.1 · COSGR 1.0.0 · cytome (R) 0.1.4 (2026-12-22).
+`piaso-mcp 0.1.1` bundles hub v0.2.1 (tested against
+piaso-tools 1.2.6 · cytome 0.3.6 · laris 0.14.0), `0.1.0` hub v0.2.0, and `0.0.x` served the July
+2026 snapshot (five packages, scanpy-based workflows).
 
 ## License
 

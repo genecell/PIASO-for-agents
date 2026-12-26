@@ -1,6 +1,6 @@
 # PIASO-for-agents — full
 
-Tested against: piaso-tools 1.2.6 · cosg 1.2.0 · COSGR 1.0.0 · cytome 0.3.6 · cytome (R) 0.1.3 · laris 0.14.0 · emergene 1.0.2 · cytorete 0.1.1 · PIASO-data v0.9.0 (2026-09-29).
+Tested against: piaso-tools 1.2.9 · cosg 1.2.1 · COSGR 1.0.0 · cytome 0.4.0 · cytome (R) 0.1.4 · laris 0.17.1 · emergene 1.0.2 · cytorete 0.1.1 · PIASO-data v0.9.0 (2026-12-22).
 
 
 <!-- ===== overview.md ===== -->
@@ -24,7 +24,7 @@ and spatial omics, from the Gord Fishell Lab (HMS / Broad). Think of it in four 
 | **Analysis** | **PIASO** (`piaso-tools` → `import piaso`) | Python + Rust | The self-contained pipeline: reading 10x data, QC, doublets, **INFOG** normalization, SVD and **GDR** (marker-gene-guided DR), neighbors / Leiden / UMAP, gene-set scoring (**PIASOscore**), cell-type prediction, **SCALAR** single-cell ligand–receptor, the **PIASOmarkerDB** client, plotting, and `piaso.data` (datasets, genomes, motif DBs, CellChatDB). **No scanpy required.** |
 | **Storage** | **cytome** (`cytome`) · **cytome (R)** (`library(cytome)`) | Python · R | One SQLite `.cytome` file per dataset: matrices, cell/gene tables (SQL-queryable), embeddings, graphs, ATAC fragments, tissue images, provenance. Every other component reads and writes it, streaming in chunks so memory is set by batch size, not cell count. The R package reads/writes/streams the same file into Seurat or SingleCellExperiment with no Python. |
 | **Methods** | **COSG** (`cosg`) · **COSGR** (`library(COSG)`) | Python · R | Marker-gene identification by cosine specificity — fast, specific, with analytic p-values, GPU and batch-aware modes (Python). |
-| | **LARIS** (`laris`) | Python | Ligand–receptor interaction in **spatial** transcriptomics: per-cell scores, spatial specificity, sender→receiver cell-type scores with exact p-values, cross-condition comparison. |
+| | **LARIS** (`laris`) | Python | Ligand–receptor interaction in **spatial** transcriptomics: per-cell scores, spatial specificity, sender→receiver cell-type scores tested against expression-matched genes (weaker-partner test), label-free diagnostics, cross-condition comparison. |
 | | **Emergene** (`emergene`) | Python | Individual-cell differential transcriptomics **across conditions**. |
 | | **cytorete** (`cytorete`) | Python | Cell-type-resolved gene regulatory networks: TF → target **regulons** from RNA (promoter motifs × COSG co-specificity), per-cell activity and specificity. |
 | **Data** | **PIASO-data** | — | Tutorial datasets on Zenodo (incl. five `.cytome` atlases) + hg38/mm10 reference files; consumed by `piaso.data`. |
@@ -33,8 +33,10 @@ Dependencies run one way: `cytorete → piaso-tools → cosg + cytome`; `laris �
 `pip install piaso-tools` therefore already gives you COSG and cytome. COSG is called *inside*
 PIASO and LARIS but is **not re-exported** as `piaso.cosg` — you still `import cosg`.
 
-**Two things that are functions, not packages:** **SCALAR** is `piaso.tl.runSCALAR`; **PIASOscore**
-is `piaso.tl.score`. Do not look for a `scalar` or `piasoscore` package.
+**Three things that are functions, not packages:** **SCALAR** is `piaso.tl.runSCALAR`;
+**PIASOscore** is `piaso.tl.score`; marker-based annotation is `piaso.tl.kamon` (KAMON; formerly
+`predictCellTypeByMarker`, the same function). Do not look for a `scalar`, `piasoscore` or `kamon`
+package.
 
 ## Task → component routing table
 
@@ -48,13 +50,13 @@ is `piaso.tl.score`. Do not look for a `scalar` or `piasoscore` package.
 | Marker p-values / markers robust across batches / GPU | **COSG** — `calculate_pvalues=True`, `batch_key=`, `device='gpu'` | `components/cosg.md` |
 | Marker-gene-guided DR / integrate batches by identity | **PIASO** — `piaso.tl.runGDR(batch_key=)` | `components/piaso.md` |
 | Put new data into a reference's embedding | **PIASO** — `runGDR(save_reference=True)` + `piaso.tl.projectGDR` | `workflows/marker_based_annotation.md` |
-| Annotate cell types from marker sets | **PIASO** — `piaso.tl.predictCellTypeByMarker` | `workflows/marker_based_annotation.md` |
+| Annotate cell types from marker sets | **PIASO / KAMON** — `piaso.tl.kamon` | `workflows/marker_based_annotation.md` |
 | Reference-based label transfer (joint embedding) | **PIASO** — `piaso.tl.predictCellTypeByGDR` (≥1.2.3) | `components/piaso.md` |
 | Name a cluster from its gene list / query curated markers | **PIASO + PIASOmarkerDB** — `getMarkers`, `analyzeMarkers` | `workflows/markerdb_annotation.md` |
 | Score a gene set / pathway database per cell | **PIASO** — `piaso.tl.score` (PIASOscore) | `components/piaso.md` |
 | Ligand–receptor, **dissociated scRNA-seq** | **PIASO / SCALAR** — `piaso.tl.specificity_matrix` + `runSCALAR` | `workflows/ligand_receptor.md` |
-| Ligand–receptor, **spatial** | **LARIS** — `prepareLRInteraction` + `prepareLRBackground` + `runLARIS` | `workflows/ligand_receptor.md` |
-| Compare LR interactions across conditions / samples | **LARIS** — `compareLARIS` | `components/laris.md` |
+| Ligand–receptor, **spatial** | **LARIS** — `prepareLRInteraction` + `runLARIS` | `workflows/ligand_receptor.md` |
+| Compare LR interactions across conditions / samples | **LARIS** — `compareLARISCounts` (raw counts), `compareLARIS` (scores) | `components/laris.md` |
 | Differential expression **across ≥2 conditions** | **Emergene** — `emergene.tl.runEMERGENE` | `components/emergene.md` |
 | Which TFs drive a cell type / regulons / GRN | **cytorete** — `cytorete.inferRegulon` | `workflows/gene_regulatory_networks.md` |
 | Data too large for RAM / multi-sample in one file / persist results | **cytome** — `from_h5ad(backed=True)`, `from_10x_h5`, `merge`; then the same PIASO calls | `workflows/streaming_large_data.md` |
@@ -114,17 +116,19 @@ Key off **size, sample count and what has to persist**.
 - **The calls do not change**: every `piaso.pp/tl/pl`, `cosg.cosg`, `laris.tl.*` and `cytorete.*`
   function takes `data=` as an AnnData, an open `CytomeDataset`, or a path, streams in
   `batch_size` chunks, and writes results back onto the file (cells table, embeddings, metadata).
+  To read a store without changing it, `cytome.open(path, mode="r")`; a store nothing may write
+  is frozen with `cytome.freeze(path, reason=...)` (cytome 0.4.0).
 
 ### 5. Annotation: which route
 
 - Marker lists in hand (COSG output, or `piaso.tl.getMarkers(study=..., as_dict=True)` → **the
-  dict**) → `piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=..., score_layer="infog",
+  dict**) → `piaso.tl.kamon(adata, marker_gene_set=..., score_layer="infog",
   use_rep=<your embedding>)`.
 - A labelled reference and you want the query in the reference's coordinates →
   `runGDR(ref, save_reference=True)` + `piaso.tl.projectGDR(query, reference=ref)`, then
-  `predictCellTypeByMarker(use_rep="X_gdr")`. Joint embedding instead → `predictCellTypeByGDR`.
+  `kamon(use_rep="X_gdr")`. Joint embedding instead → `predictCellTypeByGDR`.
 - Only a gene list (a cluster's markers) → `piaso.tl.analyzeMarkers(genes)` names the cell types
-  it matches in PIASOmarkerDB (live API, 36 studies).
+  it matches in PIASOmarkerDB (live API; 116 study keys from about 53 atlases, 2026-12-21).
 
 ### 6. Markers vs regulons
 
@@ -137,11 +141,12 @@ The `piaso.tl.inferRegulon` / `regulonActivity` names are thin forwarders — ne
 ### 7. R users
 
 Markers → **COSGR**. Reading, writing and streaming `.cytome` → **cytome (R)**:
-`read_cytome(path, as = "Seurat" | "SingleCellExperiment" | "cytome")`, `write_cytome(obj, path)`,
-`read_cytome(path, delayed = TRUE)` for out-of-core. Everything else — INFOG, GDR, PIASOscore,
-SCALAR, LARIS, cytorete — is Python: `write_cytome()` in R, analyse in Python, `read_cytome()`
-the results back. PIASOmarkerDB from R: the `piaso-mcp` server's `query_marker_db`, or the REST
-API at `https://piaso.org/piasomarkerdb/api/v1/`.
+`read_cytome(path, as = "Seurat" | "SingleCellExperiment" | "cytome")`, `write_cytome(obj, path)`
+(`assay = "RNA"` when the default assay is SCT; cytome (R) ≥ 0.1.4 to read PIASO's and
+`from_10x_h5` stores), `read_cytome(path, delayed = TRUE)` for out-of-core. Everything else —
+INFOG, GDR, PIASOscore, SCALAR, LARIS, cytorete — is Python: `write_cytome()` in R, analyse in
+Python, `read_cytome()` the results back. PIASOmarkerDB from R: the `piaso-mcp` server's
+`query_marker_db`, or the REST API at `https://piaso.org/piasomarkerdb/api/v1/`.
 
 ## Every component installs independently
 
@@ -161,9 +166,12 @@ install.packages("COSG",   repos = "https://genecell.r-universe.dev")   # COSGR 
 install.packages("cytome", repos = "https://genecell.r-universe.dev")   # cytome (R)
 ```
 
-Pre-compiled wheels ship for Linux, macOS (Intel + Apple Silicon) and Windows on Python 3.9–3.12.
+piaso-tools needs Python 3.10 or newer (from 1.2.8); its pre-compiled wheels are for Linux x86_64
+on CPython 3.10–3.12, and elsewhere pip builds it from source (Rust and a C compiler) —
+`bioconda::piaso` has builds for Linux (x86_64, aarch64) and macOS (Intel, Apple Silicon).
 **Do not pin `matplotlib<3.9`** — that was needed for piaso-tools ≤ 1.1.0 only; 1.2.x imports on
-current matplotlib. Convention across this hub: the **short** submodule aliases (`piaso.tl` /
+current matplotlib (1.2.8 and later need matplotlib ≥ 3.6). Convention across this hub: the
+**short** submodule aliases (`piaso.tl` /
 `piaso.pp` / `piaso.pl`; `laris.tl`; `emergene.tl`; `cytorete.tl`), which are runtime-identical to
 the long `.tools` / `.preprocessing` / `.plotting` forms. PIASO's Leiden writes `obs['leiden']`
 (lowercase) by default; keep that key so downstream defaults (`cospecificity_trans`,
@@ -203,8 +211,8 @@ machines, https://plandrop.ai). Neither is an analysis package or a dependency.
 All Python packages are BSD-3-Clause; cytome (R) is MIT. PIASO-data tutorial datasets are
 redistributed under CC BY 4.0 with attribution to original sources (see `data.md`).
 
-Tested against: piaso-tools 1.2.6 · cosg 1.2.0 · cytome 0.3.6 · laris 0.14.0 · emergene 1.0.2 ·
-cytorete 0.1.1 · COSGR 1.0.0 · cytome (R) 0.1.0 (2026-09-29).
+Tested against: piaso-tools 1.2.9 · cosg 1.2.1 · cytome 0.4.0 · laris 0.17.1 · emergene 1.0.2 ·
+cytorete 0.1.1 · COSGR 1.0.0 · cytome (R) 0.1.4 (2026-12-22).
 
 
 <!-- ===== components/cosg.md ===== -->
@@ -233,8 +241,8 @@ install.packages("COSG", repos = "https://genecell.r-universe.dev")   # R binari
 # or: conda install -c conda-forge r-cosg      # or: remotes::install_github("genecell/COSGR")
 ```
 
-Blocks below were executed against **cosg 1.2.0** (Python) and **COSG 1.0.0** (R). Conda's
-`bioconda::cosg` lags PyPI — prefer pip.
+Blocks below were executed against **cosg 1.2.1** (Python) and **COSG 1.0.0** (R).
+`bioconda::cosg` had 1.2.1, the PyPI release, on 2026-12-21.
 
 ## Entry points
 
@@ -373,7 +381,7 @@ head(res$scores)
 
 ## Python ↔ R divergence table
 
-| Aspect | Python `cosg.cosg` (1.2.0) | R `cosg` (COSGR 1.0.0) | Consequence |
+| Aspect | Python `cosg.cosg` (1.2.1) | R `cosg` (COSGR 1.0.0) | Consequence |
 |---|---|---|---|
 | Data object | `AnnData` (cells × genes) **or `.cytome`** | `Seurat` / SCE (genes × cells) | different orientation / mental model |
 | Group labels | `groupby=` column (default `'CellTypes'`) | active `Idents()` — **no `groupby`** | R user must `Idents(obj) <-` first |
@@ -390,7 +398,8 @@ head(res$scores)
 Infer the language from the objects in the session: `.h5ad` / `AnnData` / `.cytome` / scanpy →
 **Python `cosg`**; Seurat object / `.rds` / `library(Seurat)` → **R `COSG`**. Ask when genuinely
 ambiguous. An R user who needs p-values or batch-aware markers can write a `.cytome` with the R
-`cytome` package (`write_cytome(obj, path)`) and run Python `cosg.cosg(path, groupby=, ...)` on it.
+`cytome` package (`write_cytome(obj, path)`; `assay = "RNA"` when the default assay is SCT, with
+cytome (R) ≥ 0.1.4) and run Python `cosg.cosg(path, groupby=, ...)` on it.
 
 ## Citation
 
@@ -422,15 +431,21 @@ https://piaso.org/tutorials/cytome-basics/, `cytome-conversion`, `cytome-in-r`.
 ## Install
 
 ```bash
-pip install cytome                 # Python — numpy/scipy/pandas/lz4 only (sqlite3 is stdlib); installed with piaso-tools anyway
+pip install cytome                 # Python — numpy/scipy/pandas/lz4/zstandard (sqlite3 is stdlib); installed with piaso-tools anyway
 pip install 'cytome[anndata]'      # + anndata for from_anndata / to_anndata
 ```
 ```r
 install.packages("cytome", repos = "https://genecell.r-universe.dev")   # binaries (Windows/macOS); source build needs liblz4, libzstd, zlib
 ```
 
-Executed against **cytome 0.3.6** (Python) and **cytome (R) 0.1.3**. The R
-package is MIT; the Python package BSD-3-Clause. No paper yet — cite the repositories.
+Python blocks executed against **cytome 0.4.0**; R blocks checked against the released source of
+**cytome (R) 0.1.4**. The R package is MIT; the Python package BSD-3-Clause. No paper yet — cite
+the repositories.
+
+**Versions and files.** The file format (1.0.0) is the same from cytome 0.3.6 to 0.4.0, and 0.3.9
+reads what 0.4.0 writes. A read-write open by 0.4.0 adds this version's tables to an older store;
+`mode="r"` leaves it unchanged. Mixed-dtype merges written by 0.3.8 read correctly from 0.3.9.
+In R, stores with integer counts (`from_10x_h5`) and PIASO's stores need cytome (R) 0.1.4 or newer.
 
 ## When to use a cytome (decision rule)
 
@@ -450,7 +465,7 @@ package is MIT; the Python package BSD-3-Clause. No paper yet — cite the repos
 | `obs` | `ds.cells` (SQL table; `.to_pandas()`, `.query("...")`, `.query_mask("...")`, `ds.cells["col"]`) | metrics, clusters, predictions land here |
 | `var` | `ds.genes` (or `ds.peaks`) | |
 | `obsm["X_umap"]`, `obsm["spatial"]`, `obsm["X_gdr"]` | embeddings **`RNA_umap`**, **`RNA_spatial`**, `RNA_gdr` | the `X_` / `obsm` tokens are dropped on conversion; `to_anndata` restores them; PIASO writes its own keys as given (`X_umap`, `X_gdr2`) and resolves either form |
-| `obsp` graphs | `ds.graphs` | compressed row chunks from Python 0.3.6, read by cytome (R) from 0.1.1; the older `graph_edges` table both ways (see below) |
+| `obsp` graphs | `ds.graphs` | compressed row chunks from Python 0.3.6, read by cytome (R) from 0.1.1 and written by it from 0.1.4; the older `graph_edges` table is read by both, but `to_anndata` does not export it (see below) |
 | `uns` | `ds.metadata` (JSON store) | e.g. cytorete's `regulon` entry |
 | `uns["spatial"]` images | `ds.spatial_images` | `add_spatial_image`, `crop`, `as_uns` |
 
@@ -464,11 +479,11 @@ import cytome, piaso
 # 1. from an AnnData already in memory
 ds = cytome.from_anndata(adata, modality="RNA", output="e18.cytome")     # returns the OPEN dataset — keep using it
 ds.n_cells, ds.n_genes, ds.list_matrices(), list(ds.embeddings.keys())
-# (5865, 32285, ['RNA_counts', 'RNA_infog'], ['RNA_gdr', 'RNA_svd', 'RNA_umap', ...])
+# (5858, 32285, ['RNA_counts', 'RNA_infog'], ['RNA_gdr', 'RNA_svd', 'RNA_umap', ...])
 
 # 2. from an .h5ad on disk WITHOUT loading the matrix (the route for data that does not fit)
 ds = cytome.from_h5ad("big.h5ad", output="big.cytome", modality="RNA", backed=True,
-                      chunk_size=2048, storage_chunk_size=128)
+                      chunk_size=2048, storage_chunk_size=128)   # counts in a layer: counts_layer="counts" (honoured from 0.3.9)
 
 # 3. from Cell Ranger / 10x output — no AnnData in between
 ds = cytome.from_10x_h5("filtered_feature_bc_matrix.h5", "sample.cytome", sample_name="S1")   # RNA (+ ATAC for multiome)
@@ -476,20 +491,29 @@ ds = cytome.from_10x_h5("filtered_feature_bc_matrix.h5", "sample.cytome", sample
 # piaso.pp.importCellRanger(path, output=) — PIASO's Rust importer for RNA + ATAC fragments
 
 # 4. several samples -> one file
-merged = cytome.merge(["s1.cytome", "s2.cytome"], output="merged.cytome", batch_key="sample_id")
+merged = cytome.merge(["s1.cytome", "s2.cytome"], output="merged.cytome")   # each cell's input in cells['batch']
 ```
+
+`merge` writes each cell's input to `cells['batch']`, its default `batch_key` from 0.3.9; passing
+`batch_key="sample_id"` overwrites each cell's own sample.
 
 **One writer per file.** Use the Dataset the constructor returns; opening the same path a second
 time while it is open leaves two writers and the next write fails (`database is locked`). Call
 `ds.flush()` after writing columns/embeddings yourself and `ds.close()` when done (`cytome.open(path)`
 reopens). `ds.copy()` / `ds.backup()` snapshot safely; `ds.checkpoint()` before `cp`/`rsync`.
 
+**Read-only and frozen.** `cytome.open(path, mode="r")` never changes the file (a downloaded store
+keeps its checksum), whereas a plain open adds this version's tables to an older store.
+`cytome.freeze(path, reason=...)` (0.4.0; also `ds.freeze(reason)`) records why and takes the
+write permission off the file: it then opens read-only with a `cytome.ReadOnlyWarning`, and every
+write raises `cytome.ReadOnlyError` until `cytome.unfreeze(path, reason=...)`.
+
 ## Python — reading and querying (executed)
 
 ```python
 ds = cytome.open("e18.cytome")
 ds.cells.columns                                   # ['cell_idx', 'barcode', 'sample_id', 'n_counts', 'leiden', 'pred', ...]
-sub = ds.cells.query("leiden = '0'")               # SQL WHERE -> DataFrame (408 rows)
+sub = ds.cells.query("leiden = '0'")               # SQL WHERE -> DataFrame (608 rows)
 mask = ds.cells.query_mask("leiden IN ('0','1')")  # boolean mask for streaming / subsetting
 block = ds.RNA.counts[:100, :50]                   # random access -> scipy CSR (reads only the needed chunks)
 rows = ds.RNA.counts.rows(np.where(mask)[0])
@@ -499,6 +523,11 @@ umap = ds.embeddings["RNA_umap"]                   # numpy (n_cells, 2)
 ds.set_categories("leiden", order=[...], colors={...})   # category order + palette persisted IN the file; every later plot honours it
 ds.metadata.keys(); ds.provenance.show()           # JSON store; provenance log (parameters, versions, methods text)
 ```
+
+Indexing follows numpy's rules from 0.4.0 (negative indices count from the end; boolean masks
+select). A read of some rows of a matrix stored by features (PIASO's ATAC peak and tile matrices)
+is one pass, in the memory of the result plus one chunk, with a warning; before 0.4.0 it built
+the whole matrix.
 
 ## Python — analysing a cytome with the ecosystem (executed)
 
@@ -516,12 +545,19 @@ piaso.tl.score(ds, gene_list=GABA, key_added="gaba", modality="RNA", layer="info
 piaso.pl.embedding(ds, basis="X_umap", color="leiden"); piaso.pl.dotplot(ds, genes, groupby="leiden", modality="RNA", cytome_layer="infog")
 piaso.pp.filter_cells(ds, mask=np.asarray(mask), inplace=False, output="subset.cytome")   # a cytome subset is a COPY; cell_mask= on plots selects without writing
 adata_back = ds.to_anndata(modality="RNA")         # obsm keys and layers restored ('X_umap', 'X_gdr', layers['infog'])
+adata_x = ds.to_anndata(modality="RNA", layers=["infog"])   # only the layers named (0.3.9); layers=[] reads X alone
 ```
+
+Filtering a multi-library store with fragments needs 0.3.9 or newer: earlier versions gave each
+kept cell the fragments of every cell sharing its barcode, and dropped `.raw`, recorded
+categories, spatial images and cell sets. Before 0.3.9, `to_anndata` returned integer or boolean
+categoricals as all-NaN, and a full read past 2^31−1 values wrapped its index without an error.
 
 Two things differ from the in-memory path: `cosg.cosg` **returns** its result (no `.uns`), with
 columns in `groups_order` — reindex any per-cluster table by that order; and `layer="auto"` in
 COSG means "normalize the stored counts as you stream", whereas a named layer is read as-is.
-LARIS (`prepareLRInteraction(ds, ...)`, `runLARIS(..., data=ds)`) and cytorete
+LARIS (`prepareLRInteraction(ds, ...)`, `runLARIS(..., data=ds)`; its default test reads the
+expression into memory, `calculate_pvalues=False` stays on disk) and cytorete
 (`inferRegulon(ds, ...)`) take the same object. Tissue images and ROI queries:
 `workflows/spatial_transcriptomics.md`.
 
@@ -543,30 +579,44 @@ cytome_close(x)
 write_cytome(so,  "out.cytome")                        # generic: dispatches on Seurat or SCE; counts + embeddings + graphs by default
 write_cytome(sce, "out.cytome", layers = TRUE)         # also carry normalized assays (off by default: recomputable, and floats compress badly)
 write_cytome(so,  "out.cytome", graphs = FALSE)
+write_cytome(so,  "out.cytome", assay = "RNA")         # when the default assay is SCT, which cannot be the main modality (0.1.4)
 
 # data too large to load
 sce <- read_cytome("big.cytome", delayed = TRUE)       # DelayedArray-backed assay, chunk-aligned; scran/scuttle block-process it
-totals <- cytome_stream(x, "RNA_counts", function(chunk, i0, i1, k) Matrix::rowSums(chunk))   # your own per-chunk reduction
+x <- read_cytome("big.cytome", as = "cytome")
+totals <- unlist(cytome_stream(x, "RNA_counts", function(chunk, i0, i1, k) Matrix::rowSums(chunk)))   # a list, one value per chunk
+# a matrix stored by features (PIASO's ATAC peaks and tiles; 0.1.4): cytome_stream(x, name, FUN, along = "features")
+cytome_close(x)
 ```
 
-What travels (measured on the reference file): counts and a second modality (`RNA` → `genes`,
-`ATAC` → `peaks`; other modalities must be built in Python), embeddings, **graphs by default**,
-**normalized layers opt-in**, all cell annotations; feature annotations beyond id + symbol do
-**not** travel. ATAC feature ids must look like `chr1:100-200`. Cross-language conformance is
-tested in CI in **both** directions on a Python-written reference file.
+What travels (measured on the reference file): counts and the other modalities (`RNA` → `genes`,
+`ATAC` → `peaks`; `GA` and `tiles` can be written from 0.1.4, while SCT, ADT and ERCC assays are
+skipped with a warning), embeddings, **graphs by default**, **normalized layers opt-in**, all cell
+annotations; feature annotations beyond id + symbol do **not** travel. ATAC feature ids must look
+like `chr1:100-200`. Cross-language conformance is tested in CI in **both** directions on a
+Python-written reference file.
+
+**cytome (R) 0.1.4 reads PIASO's stores.** 0.1.3 could not read integer counts (every
+`from_10x_h5` or `from_cellranger` store), returned PIASO's ATAC peak and tile matrices (stored by
+features) empty without an error, left out int64 embeddings (a Visium `spatial`), and gave
+categoricals as character; 0.1.4 reads them all, with categoricals as factors. Writing, 0.1.4
+places values by name and leaves out, with a warning, a layer over only some of the genes (a
+Seurat `scale.data` over the variable genes) or of the cells; 0.1.3 wrote such a `scale.data`
+under the wrong genes, so rewrite files made that way.
 
 **Graphs between Python and R.** Python cytome 0.3.6 stores graphs as compressed row chunks.
 **cytome (R) 0.1.1** reads them; **0.1.0** reads only the older per-edge `graph_edges` table, so
 on a store whose graphs were written by Python 0.3.6, `cytome_graphs(x)` is empty and
-`read_cytome()` returns no graphs, without an error. Upgrade the R package; graphs written from
-R, or by Python before 0.3.6, travel both ways with either version. On 0.1.0, rebuild the
-neighbour graph in R after conversion (`Seurat::FindNeighbors`, or `scran::buildSNNGraph` for
-SingleCellExperiment).
+`read_cytome()` returns no graphs, without an error. On 0.1.0, rebuild the neighbour graph in R
+after conversion (`Seurat::FindNeighbors`, or `scran::buildSNNGraph` for SingleCellExperiment).
+The other way, cytome (R) 0.1.4 writes graphs as Python does, and they reach
+`to_anndata().obsp`; graphs written by cytome (R) 0.1.3 or older are in `graph_edges`, which
+Python reads with `ds.graphs` but `to_anndata()` does not export.
 
-**Stores written without `zstandard`.** A Python install without the optional `zstandard`
-package compresses with zlib but labels the blobs `zstd`. Python reads them; cytome (R) before
-0.1.2 fails with "zstd frame content size unknown". Upgrade the R package (0.1.2 decodes by the
-bytes), or install `zstandard` on the Python side before writing.
+**Stores written by cytome 0.3.6 or older without `zstandard`.** `zstandard` is a required
+dependency from 0.3.7; before, an install without it compressed with zlib but labelled the blobs
+`zstd`. Python reads them; cytome (R) before 0.1.2 fails with "zstd frame content size unknown".
+Upgrade the R package (0.1.2 decodes by the bytes).
 
 ## The Seurat ↔ AnnData bridge (the conversion people actually want)
 
@@ -575,7 +625,7 @@ write_cytome(seurat_obj, "shared.cytome")              # R
 ```
 ```python
 adata = cytome.open("shared.cytome").to_anndata(modality="RNA")   # Python — or just pass the path to any piaso/cosg call
-cytome.from_anndata(adata, output="shared.cytome")                 # back
+cytome.from_anndata(adata, output="shared.cytome", force=True)     # back; force=True replaces the existing file
 ```
 ```r
 so <- read_cytome("shared.cytome", as = "Seurat")      # R
@@ -583,12 +633,15 @@ so <- read_cytome("shared.cytome", as = "Seurat")      # R
 
 No `reticulate`, no HDF5 intermediate; either side can be the one that never opens the other
 language. This is also how an R user reaches the Python-only methods (INFOG, GDR, PIASOscore,
-SCALAR, LARIS, cytorete, COSG p-values).
+SCALAR, LARIS, cytorete, COSG p-values). Re-import an AnnData exported from a subset of the genes
+with cytome 0.3.9 or newer; earlier versions re-imported it wrongly.
 
 ## CLI
 
-`cytome convert | info | merge | subset | downsample | export | validate | provenance | copy` —
-`cytome info file.cytome` is the fastest way to see what a file holds.
+`cytome convert | info | merge | subset | downsample | export-fragments | validate [--quick] |
+provenance | copy` — `cytome info file.cytome` is the fastest way to see what a file holds. `info`
+and `validate` open the file read-only (0.3.9). From 0.4.0 `validate` fails a store whose
+`cell_idx` / `gene_idx` do not run 0..n−1, and `ds.repair()` renumbers them.
 
 ## See also
 
@@ -621,7 +674,8 @@ pip install cytorete            # pulls piaso-tools>=1.2.2, cosg, cytome
 pip install 'cytorete[motif]'   # + py2bit — REQUIRED to read genome sequence from a .2bit, i.e. for inferRegulon
 ```
 
-Executed against **cytorete 0.1.1** with piaso-tools 1.2.6. Without `py2bit`, `inferRegulon` stops
+Executed against **cytorete 0.1.1** with piaso-tools 1.2.9 (re-run on 2026-12-21: the numbers
+below are unchanged from 1.2.6). Without `py2bit`, `inferRegulon` stops
 with `ImportError: piaso.data needs the optional 'py2bit' package ...` after the COSG step —
 install the extra up front. BSD-3-Clause; no paper yet — cite the repository.
 
@@ -823,13 +877,13 @@ Emergene has **no paper of its own** — cite Wu, Dai *et al.*, *Nature* (2026):
 LARIS (**L**igand **A**nd **R**eceptor **I**nteraction in **S**patial transcriptomics) infers
 ligand–receptor interactions for **spatial** data (Slide-tags, Visium / Visium HD, Xenium, MERFISH,
 Stereo-seq, …). Interaction strength is computed **per cell against its spatial neighbours**, so a
-pair only scores where the partners are adjacent; from that it derives spatially specific LR
-pairs, **sender → receiver cell-type scores** with **exact p-values** against an expression-matched
-null, spatial-neighbourhood context, and (since 0.10) validated **cross-condition comparison**. It
-keys off a spatial kNN graph and is meaningless without coordinates. Standalone package (pulls
-`cosg` and scanpy; PIASO is not required, only its figure style is used if present). Executed
-against **laris 0.14.0** on the Slide-tags human tonsil (`adata_tonsil.h5ad`, 5,695 cells ×
-25,583 genes, Zenodo 10.5281/zenodo.19981287). Eight executed tutorials live in the repo:
+pair only scores where the partners are adjacent. From that it derives spatially specific LR
+pairs, **sender → receiver cell-type scores** tested by default with the **weaker-partner test**
+(nothing to prepare), diagnostics for reading a call, label-free analyses, and cross-condition
+comparison. It keys off a spatial kNN graph and is meaningless without coordinates. Standalone
+package (pulls `cosg` and scanpy; PIASO is not required, only its figure style is used if present).
+Executed against **laris 0.17.1** on the Slide-tags human tonsil (`adata_tonsil.h5ad`, 5,695 cells ×
+25,583 genes, Zenodo 10.5281/zenodo.19981287). Executed tutorials live in the repo:
 https://github.com/genecell/LARIS/blob/master/tutorials/README.md.
 
 ## Install
@@ -841,12 +895,25 @@ pip install 'laris[cytome]'  # streaming from a .cytome (already satisfied if pi
 
 ## Import / entry points
 
-`import laris as la`: `la.tl` (`prepareLRInteraction`, `prepareLRBackground`, `runLARIS`,
-`compareLARIS`, `compareLARISMatched`, `buildJointEmbedding`, `combineComparisons`,
-`permuteLRPairs`, `computeDecoyFDR`, `decoyReport`, `readCytome`), `la.pl` (`plotCCCHeatmap`,
-`plotCCCDotPlot`, `plotCCCNetwork`, `plotCCCNetworkCumulative`, `plotCCCSpatial`, `plotLRDotPlot`,
-`plotCompareLARIS`), `la.datasets.lrDatabase`. Every `data`/`lr_data` argument accepts an AnnData,
-an open cytome Dataset or a `.cytome` path (`adata=` / `lr_adata=` are deprecated aliases).
+`import laris as la`:
+- **`la.tl`, the main path:** `prepareLRInteraction` and `runLARIS`.
+- **`la.tl`, reading a call:** `traceLARIS` and `spatialAssociation`.
+- **`la.tl`, comparing conditions:** `compareLARISCounts`, `rateAccounting`, `compareLARIS`,
+  `buildJointEmbedding` and `combineComparisons`.
+- **`la.tl`, the matched-gene test of 0.15–0.16:** `prepareLRBackground`.
+- **`la.tl`, rewired-database tools:** `permuteLRPairs`, `computeDecoyFDR` and `decoyReport`. They
+  measure what the curated pairing adds on these data; they give no error rate and validate no call
+  (LARIS tutorial 07).
+- **`la.pp`:** `readCytome` and `readLRCytome`.
+- **`la.pl`:** `plotCCCHeatmap`, `plotCCCDotPlot`, `plotCCCDotPlotFacet`, `plotCCCNetwork`,
+  `plotCCCNetworkCumulative`, `plotCCCSpatial`, `plotLRDotPlot` (with `prepareDotPlotAdata`) and
+  `plotCompareLARIS`.
+- **Database:** `la.datasets.lrDatabase`.
+
+Every `data` / `lr_data` argument accepts an AnnData, an open cytome Dataset or a `.cytome` path
+(`adata=` and `lr_adata=` are deprecated aliases). `compareLARISMatched` is an alias of
+`compareLARIS` with an AnnData input, and `la.tl.readCytome` a deprecated alias of
+`la.pp.readCytome`.
 
 ## Bundled database
 
@@ -854,36 +921,67 @@ an open cytome Dataset or a `.cytome` path (`adata=` / `lr_adata=` are deprecate
 (human 2951 / mouse 3105 pairs; columns `interaction_name`, `ligand`, `receptor`, `pathway_name`,
 `annotation` ∈ {Secreted Signaling, ECM-Receptor, Cell-Cell Contact, Non-protein Signaling}, …).
 The same tables `piaso.data.load_lr_database` fetches for SCALAR — a pair list curated for one
-transfers to the other. Any DataFrame with `ligand` / `receptor` columns works.
+transfers to the other. Any DataFrame with `ligand` / `receptor` columns works. **Rows are gene
+pairs**: a receptor made of several genes appears once per gene, so read a subunit's row as that
+gene's evidence.
 
 ## What it computes
 
 1. **`prepareLRInteraction(data, lr_df, use_rep_spatial="X_spatial", number_nearest_neighbors=20,
-   sigma="adaptive", unmatched="drop")`** — diffuses ligand and receptor expression over the spatial
-   kNN graph (adaptive kernel bandwidth, so coordinate units do not matter) and multiplies the
-   diffused pair. **Returns a new AnnData** (cells × LR pairs; `var_names = "ligand::receptor"`;
-   `obsm` incl. `X_spatial` carried over). Pairs whose genes are absent are dropped with a warning
-   (`unmatched="error"` for a custom database). Requires coordinates in **`obsm["X_spatial"]`**
-   (LARIS's key, not scanpy's `spatial`).
-2. **`prepareLRBackground(data, lr_df, use_rep_spatial=, n_matched_genes=100, n_pool=4000,
-   augment_pool=True)`** — the null: for each LR gene, expression-matched (mean/variance) partner
-   genes drawn from a candidate pool that is grown until every LR gene has matched peers above it;
-   every pseudo-pair is scored through the full pipeline. Depends only on the cells, graph and
-   gene set → **build once, reuse** across every `groupby` and parameter sweep (`pickle` it).
-   This is the expensive step (≈ 6 min on the 5,695-cell tonsil with `n_matched_genes=30`; the run below).
-3. **`runLARIS(lr_data, data, use_rep="X_spatial", use_rep_spatial="X_spatial", groupby="CellTypes",
-   background=bg, n_top_lr=4000, mu=0.25, by_celltype=True, min_null_support=0)`** — step 1: spatial
-   specificity of each LR pair (closed-form; deterministic, no seed). Step 2 (`by_celltype=True`):
-   COSG specificity of ligand / receptor per cell type × spatial co-localization → per
-   sender → receiver interaction scores; with `background=` the p-value is the **exact tail**
-   `(#pseudo-pairs ≥ observed + 1) / (n + 1)` (floor 1/(n_matched_genes² + 1); 1e-4 at defaults),
-   BH FDR per group. **Returns a tuple** `(laris_lr, res)`.
+   sigma="adaptive", unmatched="drop")`**:
+   - It diffuses ligand and receptor expression over the spatial kNN graph (adaptive kernel
+     bandwidth, so coordinate units do not matter) and multiplies the diffused pair.
+   - **It returns a new AnnData** (cells × LR pairs; `var_names = "ligand::receptor"`; `obsm`
+     incl. `X_spatial` carried over) and records a fingerprint of the cells.
+   - Pairs whose genes are absent are dropped with a warning (`unmatched="error"` for a custom
+     database); duplicate cell names are refused.
+   - It requires coordinates in **`obsm["X_spatial"]`** (LARIS's key, not scanpy's `spatial`).
+2. **`runLARIS(lr_data, data, use_rep="X_spatial", use_rep_spatial="X_spatial", groupby=...,
+   n_top_lr=..., by_celltype=True)`** returns a **tuple** `(laris_lr, res)`; with
+   `by_celltype=False`, the first table alone.
+   - **The first table** (`laris_lr`: `ligand, receptor, score, n_cells_expressed, Rank`) ranks
+     every LR pair by `score`, the spatial specificity of its map (closed form, deterministic).
+     Pairs carried by at least 100 cells come first. `score` is descriptive, not a test.
+   - **The cell type table** (`res`) has one row per sender–receiver–pair. `interaction_score` =
+     COSG specificity of the ligand in the sender and of the receptor in the receiver ×
+     co-localization of the pair's map with the neighbourhoods the two cell types share. Pairs of
+     cell types with fewer than 3 cells in direct contact score 0 (`min_contact_cells=3`).
+   - **The weaker-partner test** (default; `test='auto'`). For each row (ligand L from sender A,
+     receptor R on receiver B):
+     - Each gene is ranked by its specificity among 2% of the genes detected in at least 3 cells
+       (at least 20), matched in detection, mean and variance.
+     - For a tested row of two different genes with a positive score, p = (larger rank)²: the
+       weaker partner decides. That is an upper bound on the chance that two matched genes
+       drawn independently both rank as high; the p-value has a floor of 1/(k+1)².
+     - Rows of cell-type pairs in contact, whose matched genes are detected often enough
+       (`support` ≥ 0.01), enter a Benjamini-Hochberg adjustment **within each sender–receiver
+       pair**. A row with score 0 gets p = 1.
+     - The test is deterministic, has no seed and needs no background.
+   - **The input is checked before anything is computed.** The LR object and the expression data
+     must list the same cells in the same order, with the same labels and coordinates. After a new
+     annotation, copy it to both: `lr_data.obs[col] = data.obs[col].to_numpy()`. A sparse matrix
+     that stores an entry twice is refused (`adata.X.sum_duplicates()`), and so are non-finite
+     values.
 
-Output `res` columns: `sender, receiver, interaction_score, ligand, receptor, interaction_name,
-p_value, p_value_fdr, nlog10_p_value_fdr` + diagnostics `null_matchability` (≥ 0.99 ⇒ the gene
-sits above its whole matched set — p overstated, a warning names them), `null_support`,
-`pair_breadth` (fraction of the sender–receiver grid a pair is called in; > ~0.25 ⇒ ubiquity, not
-cell-type information).
+`res` columns: `sender, receiver, interaction_score, ligand, receptor, interaction_name,
+n_sender_expressing, n_receiver_expressing, sender_fraction, receiver_fraction, n_contact_cells,
+same_cell_type, p_value, p_value_fdr, nlog10_p_value_fdr, rank_in_class, ligand_rank,
+receptor_rank, support, in_family, test_status, family_size, family_calls, pair_breadth`.
+- **`test_status`** says what happened to each row:
+  - `tested`;
+  - `score_zero`: tested, p = 1;
+  - `low_support`: not tested; the p-value is shown without an adjusted one;
+  - `no_contact`;
+  - `no_reference`.
+- **The calls** are `res[res.in_family & (res.p_value_fdr < 0.05)]`.
+- **The test's report** is in `res.attrs['laris_test']`, and `res.attrs['laris_null']` names the
+  test that ran.
+
+**What a call says:** the pair is more specific to its two cell types than random pairs of
+expression-matched genes. It does not say:
+- that each partner on its own is specific; `ligand_rank` and `receptor_rank` show the weaker one;
+- that the proteins bind; the pairing comes from the database;
+- anything tissue-wide; the adjustment is within one sender–receiver pair.
 
 ## Executed block (tonsil)
 
@@ -892,44 +990,137 @@ import anndata as ad, laris as la
 adata = ad.read_h5ad("adata_tonsil.h5ad")                       # obsm['X_spatial'], obs['cell_type'], log-normalized .X
 lr_df = la.datasets.lrDatabase(species="human")                   # 2951 pairs
 lr_data = la.tl.prepareLRInteraction(adata, lr_df, use_rep_spatial="X_spatial")   # (5695, 1985): 1985 pairs have both genes measured
-bg = la.tl.prepareLRBackground(adata, lr_df, use_rep_spatial="X_spatial")         # ~5 min; the reusable part
 laris_lr, res = la.tl.runLARIS(lr_data, adata, use_rep="X_spatial", use_rep_spatial="X_spatial",
-                               groupby="cell_type", background=bg)
-res[res.p_value_fdr < 0.05].nsmallest(5, "p_value")[["sender", "receiver", "interaction_name", "interaction_score", "p_value_fdr"]]
+                               groupby="cell_type", sort_by="p_value")             # p-values included; ~16 s
+calls = res[res.in_family & (res.p_value_fdr < 0.05)]
+res.head(5)[["sender", "receiver", "interaction_name", "interaction_score", "p_value_fdr", "ligand_rank", "receptor_rank"]]
 ```
 
-Executed here: 389,060 sender–receiver–pair combinations, **1,372 significant at FDR < 0.05** with
-`n_matched_genes=30` (the tutorial's default `n_matched_genes=100` run reports 1,345); `laris_lr` is a
-(1985 × 4) table `ligand, receptor, score, Rank`. With 0.13.0 defaults a plain call reproduces the
-published tonsil reference values (`FCER2::CR2` B_naive → B_naive on top by score; `C3::CR2` MRC → FDC
-and `SEMA7A::PLXNC1` B_memory → mDC among the most significant). Group by **clusters or coarse types**: LARIS tests every sender–receiver
-combination (223 fine types ≈ 50,000 pairs vs 34 clusters ≈ 1,156; hours vs ninety seconds).
+```text
+  sender     receiver interaction_name  interaction_score  p_value_fdr  ligand_rank  receptor_rank
+ B_naive     FDC_LZDZ       FCER2::CR2           0.016418     0.000778     0.001972       0.001972
+FDC_LZDZ          pDC     EFNB2::EPHB1           0.038166     0.020132     0.001972       0.005917
+ B_naive          MRC     FCER2::ITGAV           0.002272     0.007353     0.001972       0.005917
+B_memory          MRC    COL4A3::ITGAV           0.002260     0.003478     0.005917       0.005917
+  plasma T_double_neg      BMP6::ACVR1           0.002178     0.011484     0.003945       0.005917
+```
+
+Executed here:
+- **389,060** sender–receiver–pair rows; **249 calls at FDR < 0.05** (11 at 0.01, 811 at 0.10), in
+  35 of the 194 sender–receiver pairs in contact.
+- 25,282 reference genes; 506 matched genes per gene; smallest p-value 1/507².
+- `laris_lr` is the (1985 × 5) first table.
+- `FCER2::CR2` from naive B cells to follicular dendritic cells heads the calls, both genes ranking
+  first among their matched genes.
+- The highest *scores* are a different list: `SEMA3C::PLXNA4` pDC → pDC leads, but it is not tested
+  (`low_support`).
+
+Group by **clusters or coarse types**: LARIS tests every sender–receiver combination (223 fine types
+≈ 50,000 pairs vs 34 clusters ≈ 1,156).
+
+### The earlier tests
+
+| call | test | tonsil calls at FDR < 0.01 / 0.05 / 0.10 |
+|---|---|---|
+| default | weaker-partner | 11 / 249 / 811 |
+| `bg = la.tl.prepareLRBackground(adata, lr_df, use_rep_spatial="X_spatial")`, then `runLARIS(..., background=bg)` (or `test='matched-gene'`) | the matched-gene test of 0.15–0.16 | 3 / 27 / 138 |
+| `test='legacy'` | the sampled test of ≤ 0.14 | 0 / 48 / 817 |
+
+The tests ask different questions, so the counts are not a measure of power. The matched-gene test
+adds the columns `null_size`, `null_support`, `edge_limited` and `null_matchability`; its background
+took 54 s here and is reusable across `groupby` values. To reproduce v0.16.2, pass
+`spatial_weight=3, abundance_weight=1, min_contact_cells=0` together with `background=bg`
+(8 / 48 / 131 calls).
 
 ### Plots
 
 ```python
-la.pl.plotCCCHeatmap(res)                                                          # sender x receiver counts of significant pairs (filter_significant=True, threshold=0.05); no show= kwarg on la.pl functions — use plt.close()
-la.pl.plotCCCDotPlot(res, interactions_to_plot=["C3::CR2", "FCER2::CR2"], senders=["MRC", "B_naive"], receivers=["FDC_LZDZ", "B_naive"])   # senders/receivers (or sender_receiver_pairs=) are REQUIRED
-la.pl.plotCCCNetwork(res, cell_type_of_interest="FDC_LZDZ", interaction_direction="sending", data=adata, groupby="cell_type")   # self-interactions drawn as rings (0.12)
-la.pl.plotCCCSpatial(lr_data, basis="X_spatial", interaction="C3::CR2", color_by="score")    # the per-cell score ON the section — what LARIS is for
-la.pl.plotLRDotPlot(la.tl.prepareDotPlotAdata(...), interactions_to_plot=[...], groupby="cell_type")
+la.pl.plotCCCHeatmap(res)                                                          # sender x receiver counts of calls; no show= kwarg on la.pl functions — use plt.close()
+la.pl.plotCCCDotPlot(res, interactions_to_plot=["FCER2::CR2", "C3::CR2"], senders=["B_naive", "MRC"], receivers=["FDC_LZDZ", "FDC_LZDZ"])   # senders and receivers are paired element-wise (equal length); every combination: plotCCCDotPlotFacet
+la.pl.plotCCCNetwork(res, cell_type_of_interest="FDC_LZDZ", interaction_direction="sending", data=adata, groupby="cell_type")
+la.pl.plotCCCSpatial(lr_data, basis="X_spatial", interaction="FCER2::CR2", color_by="score")    # the per-cell score ON the section — what LARIS is for
 ```
 
-### Cross-condition comparison (0.10+, from the LARIS tutorials 02/03/06)
+Default colours are distinct up to 102 groups from 0.17.1. Before, `plotCCCSpatial(...,
+cell_type=groupby, highlight_all_expressing=True)` repeated a colour beyond ten groups and the
+network plots beyond twenty. Colours in `uns[f"{groupby}_colors"]` are used when they are set.
 
-`la.tl.compareLARIS(results, conditionMap=, referenceCondition=, sampleToSubject=, level="both")`
-compares per-sample `res` tables with **subject-level** statistics (aggregate estimator; volcano via
-`la.pl.plotCompareLARIS`); `compareLARISMatched` + `buildJointEmbedding(adata, batch_key=,
-method="harmony" | "gdr" | "pca")` compares **at matched cell states** so a difference is not a
-difference in composition; `combineComparisons` merges; `section_key=` handles several sections in
-one object; crossed labels (cell type × region) via PIASO's `getCrossCategories`. Decoy control:
-`permuteLRPairs` + `decoyReport` measure what the database contributes over chance pairing.
+### Reading a call (0.17)
+
+- **`traceLARIS(lr_data, data, rows, groupby=)`** sorts the overlap behind a row's spatial factor
+  by the cells that supplied the ligand and the receptor.
+  - Products from one and the same cell are the same-cell share.
+  - For different types A and B, named is L from an A cell with R from a B cell, reverse the
+    opposite, and other every remaining pair of distinct cells (both A, both B, or at least one
+    of a third type).
+  - When A = B, two distinct cells of that type count as named and there is no reverse share.
+  - It also reports effective numbers of sender and receiver cells and remarks such as
+    `few_senders` and `same_cell_larger`.
+  - It describes one part of the calculation and does not split the final score.
+  - Over the 249 tonsil calls, the named share has a median of 0.14.
+  - Shares are not error rates: never use them as weights, filters or p-values.
+- **`spatialAssociation(data, lr_df)`** is a label-free, centred association of each ligand with
+  its receptor (no same-cell term, values per depth without the log), with a closed-form noise level
+  (`spatial_association_z`).
+  - It is not a test between two genes. Read z against random gene pairs of the same tissue. Of 2,000
+    random pairs of genes outside the LR database (each gene detected in at least 20 cells), 3.25%
+    exceeded 3 in the Slide-tags tonsil; among the 1,018 pairs whose two genes are each detected in at
+    least 100 cells, 4.6% did. In a Visium HD section the two shares were 8.9% and 10.1%.
+  - Two genes in adjacent compartments that do not overlap score low or negative; the cell type
+    test measures a different property, and neither shows that a signal passed.
+  - `runLARIS(..., spatial_association=True)` adds the columns to the first table.
+
+### What a rewired database reproduces
+
+```python
+set_up = dict(use_rep_spatial="X_spatial")                                         # repeat the target run's settings
+run = dict(use_rep="X_spatial", use_rep_spatial="X_spatial", groupby="cell_type")
+q, decoy = la.tl.computeDecoyFDR(adata, lr_df, res, prepare_kwargs=set_up, run_kwargs=run)   # the test that made `res`; no background=
+la.tl.decoyReport(res, decoy)                                                    # calls of both, and the ratio of their shares
+```
+
+- The decoy runs with the target's own test, read from `res.attrs['laris_null']`. A table that lost
+  the record (saved as CSV, for example) needs `test='weaker-partner'`, `'matched-gene'` or
+  `'legacy'`.
+- **`background=` belongs to a matched-gene target only.** It is required there, and with any other
+  table it raises an error (from 0.17.1; 0.17.0 ran the matched-gene test for every table).
+- On the tonsil the rewired database (seed 0) has 110 calls at FDR < 0.05 beside the 249, and the
+  ratio of shares is 0.52. Two genes that mark neighbouring cell types can be called whether or not
+  they bind, so choose no threshold from these numbers.
+
+### Without labels
+
+`runLARIS(lr_data, use_rep="X_spatial", by_celltype=False, n_top_lr=lr_data.n_vars)` ranks every
+pair without labels or expression data. Modules of LR maps come from Emergene, as in the LARIS
+paper's Figure S1: `emergene.tl.identifyGeneModule(lr_log, first_250_pairs, resolution=1.8)` on the
+log1p maps, run single-threaded because the step depends on the thread count. Modules are
+descriptive; do not rank them by Moran's I, which rewards smooth gradients. LARIS tutorial 11 runs
+it on Visium HD and Xenium.
+
+### Cross-condition comparison
+
+- **Raw counts available → `la.tl.compareLARISCounts`** (recommended). It is a quasi-likelihood
+  negative-binomial GLM on spatial counts with exact depth normalization, covariates and paired
+  subjects. It estimates the total rate `U` and the niche-matched rate `M` on one `log2fc` scale.
+  `rateAccounting` splits the difference between `U` and `M` exactly, descriptively.
+- **Only scores or `runLARIS` tables → `la.tl.compareLARIS`.** It runs the aggregate estimator on
+  per-sample `res` tables with subject-level statistics, or the matched estimator when given an
+  AnnData of cell-level LR scores and a joint embedding from `buildJointEmbedding(...,
+  method="harmony" | "gdr" | "pca")`.
+- **`combineComparisons`** merges the two estimators (Bonferroni by default since 0.16.0;
+  `method="cauchy"` gives the 0.15 behaviour).
+- **Crossed labels** (cell type × region) come from PIASO's `getCrossCategories`, and
+  `section_key=` handles several sections in one object.
 
 ### On a `.cytome`
 
-`prepareLRInteraction("section.cytome", lr_df, output="lr.cytome")`, `runLARIS(lr_ds, "section.cytome",
-...)` and `prepareLRBackground` all stream; LARIS tutorial 04 shows the on-disk path is
-bit-identical to the in-memory one.
+- `prepareLRInteraction("section.cytome", lr_df, output="lr.cytome")` streams.
+- `runLARIS(lr_path, "section.cytome", ...)` with the default test **reads the expression cytome
+  into memory**, because the test ranks every gene.
+  - Through a cytome, its results are bitwise equal to the AnnData path.
+  - `cosg_backend='stream'` raises an error with it.
+  - `calculate_pvalues=False`, or the matched-gene test, keeps the data on disk (LARIS tutorial
+    04).
 
 ## Version notes an agent will meet
 
@@ -937,11 +1128,29 @@ bit-identical to the in-memory one.
   `spatial_weight 1 → 3.0` — scores differ from < 0.10 by design.
 - **0.12**: spatial specificity became analytic (deterministic; `n_repeats` ignored); exact
   matched-gene null introduced (`prepareLRBackground`); Rust kernels in the wheel.
-- **0.13**: the matched pool now covers the whole expression range — **p-values for highly
-  expressed genes changed**; some 0.12 calls are no longer significant. `n_permutations` is
-  legacy-only (raises `FutureWarning` with `background=`). If you report p-values, read tutorial 07.
-- Deprecated aliases still accepted: `adata=` / `lr_adata=`, `run..(n_permutations=)` without a
-  background (the old sampled null, kept one cycle).
+- **0.13**: the matched pool covers the whole expression range; p-values for highly expressed genes
+  changed.
+- **0.15**: the FDR became valid (the tested rows are chosen by the null, not by the observed
+  score); call counts fell.
+- **0.16**: `compareLARISCounts`; `combineComparisons` defaults to the Bonferroni combination.
+- **0.17**:
+  - **New score.** The cell type score = specificity × co-localization (`spatial_weight` now 0, new
+    `abundance_weight=0`, contact rule `min_contact_cells=3`).
+  - **New default test.** The weaker-partner test; `background=` is now optional, and
+    `background=None` runs the sampled test with a warning.
+  - **Checks.** Cell identity checks between the two objects, and duplicate sparse entries refused.
+  - **New functions.** `traceLARIS`, `spatialAssociation`, `rateAccounting`.
+  - **Reproducing v0.16.2.** `spatial_weight=3, abundance_weight=1, min_contact_cells=0,
+    background=bg`.
+- **0.17.1** (scores, tests and call counts as in 0.17.0):
+  - `computeDecoyFDR` runs the target's own test, and `background=` raises unless the target is
+    matched-gene.
+  - `decoyFDR` and `decoyReport` compare only the tested rows (`in_family`) of weaker-partner tables.
+  - A pair that a database lists twice is rewired once, so such a database gets another decoy than
+    in 0.17.0. The bundled databases have no duplicates.
+  - Default plot colours are distinct up to 102 groups.
+- **Deprecated aliases still accepted:** `adata=` / `lr_adata=`; `n_permutations` acts only with
+  `test='legacy'` and warns otherwise.
 
 ## Decision rule — LARIS vs SCALAR
 
@@ -984,11 +1193,16 @@ pip install 'piaso-tools[scanpy]'   # scanpy interop only — the core workflow 
 pip install 'piaso-tools[harmony]'  # piaso.tl.runHarmony
 ```
 
-Wheels ship for Linux, macOS (Intel + Apple Silicon) and Windows, Python 3.9–3.12; nothing to
-build. **Do not pin matplotlib** — the `matplotlib<3.9` requirement applied to ≤ 1.1.0 only.
-Blocks in this file were executed against **piaso-tools 1.2.6**; `predictCellTypeByGDR` needs
-≥ 1.2.3 (earlier 1.2.x discarded its result on AnnData). Conda (`bioconda::piaso`) lags PyPI —
-prefer pip.
+Python 3.10 or newer (from 1.2.8). Wheels ship for Linux x86_64, CPython 3.10–3.12; elsewhere
+pip builds from source, which needs Rust and a C compiler — or install `bioconda::piaso`, built
+for Linux (x86_64, aarch64) and macOS (Intel, Apple Silicon). Without the Rust extension,
+`neighbors` falls back to pynndescent and umap-learn, with a warning. **Do not pin matplotlib** —
+the `matplotlib<3.9` requirement applied to ≤ 1.1.0 only; 1.2.8 and later need matplotlib ≥ 3.6.
+Blocks in this file were executed against **piaso-tools 1.2.9**; `piaso.tl.kamon` (KAMON;
+formerly `predictCellTypeByMarker`, the same function) needs ≥ 1.2.8 — call it by the old name
+before that — and `predictCellTypeByGDR` ≥ 1.2.3 (earlier 1.2.x discarded its result on
+AnnData). `bioconda::piaso` had 1.2.9, the PyPI release, on 2026-12-21; check its version before
+relying on it.
 
 ## Import convention and the data= contract
 
@@ -1048,7 +1262,10 @@ adata = piaso.pp.read_10x_h5("e18_v3_nuclei.h5")     # or: piaso.data.load_datas
 - `piaso.pp.scrublet(data, expected_doublet_rate=0.06, library_key=None, random_state=0)` — PIASO's
   own Scrublet: writes `obs["scrublet_score", "is_doublet"]`. With several libraries pass
   `library_key=` so each is scored against its own background. The automatic threshold is
-  conservative; a fixed cut (`scrublet_score > 0.3`) is common practice.
+  conservative; a fixed cut (`scrublet_score > 0.3`) is common practice. From 1.2.8 a cell it
+  cannot score (a library of fewer than 50 cells) gets a NaN score and a missing call (a nullable
+  boolean), and `adata[~adata.obs["is_doublet"]]` then raises: use
+  `.fillna(False).astype(bool)`, or `filter_cells(mask="~is_doublet")`.
 - `piaso.pp.filter_cells(data, min_counts=, max_counts=, min_features=, max_features=, mask=)` —
   in place on AnnData; on a cytome `inplace=False, output=` writes a new file (a cytome subset is
   a copy). `filter_features` for the gene side; `calculateGroupMetrics(data, groupby=)` for a
@@ -1057,7 +1274,7 @@ adata = piaso.pp.read_10x_h5("e18_v3_nuclei.h5")     # or: piaso.data.load_datas
 ```python
 piaso.pp.calculateCellMetrics(adata, prefix_vars={"mt": "mt-", "ribo": ["Rps", "Rpl"]})
 piaso.pp.scrublet(adata, expected_doublet_rate=0.06, random_state=0)
-adata = adata[~adata.obs["is_doublet"].astype(bool)].copy()
+adata = adata[~adata.obs["is_doublet"].fillna(False).astype(bool)].copy()   # unscored cells (NaN) are kept
 piaso.pp.filter_cells(adata, min_counts=500, min_features=250)
 # obs: n_counts, n_genes, n_counts_mt, pct_counts_mt, n_counts_ribo, pct_counts_ribo, scrublet_score, is_doublet
 ```
@@ -1092,8 +1309,15 @@ the old `runSVDLazy` is a deprecated alias of it.
 
 ## Embedding and clustering — `runSVD`, `neighbors`, `leiden`, `umap`
 
-Standard steps, PIASO-native (PIASO's own parallel Leiden since 1.2.6, the same labels at any
-number of threads; `backend="igraph"` gives the partitions of 1.2.5; no scanpy, no leidenalg needed):
+Standard steps, PIASO-native and thread-independent end to end — the same result at any number of
+threads, each with a way back to the earlier results:
+- SVD from 1.2.8 (`stop_on="singular_values"` gives the stopping rule of 1.2.6 and earlier);
+- the neighbour graph from 1.2.9, PIASO's Rust search by default (`backend="pynndescent",
+  graph_backend="umap-learn"` gives the graphs of 1.2.8 and earlier, at their `NUMBA_NUM_THREADS`);
+- Leiden from 1.2.6, PIASO's own (`backend="igraph"` gives the partitions of 1.2.5);
+- UMAP from 1.2.7 (`backend="umap-learn"` gives the embeddings of 1.2.6 and earlier).
+
+No scanpy, no leidenalg needed:
 
 ```python
 piaso.tl.runSVD(adata, layer="infog", n_components=50, key_added="X_svd")   # ALWAYS pass layer= — default is .X (raw counts)
@@ -1108,6 +1332,13 @@ keep a second graph (e.g. on `X_gdr`) beside the first. `piaso.tl.runHarmony(ada
 use_rep="X_svd", key_added=)` corrects an embedding when a real batch effect exists (measure it
 first — see the multi-sample tutorial; GDR with `batch_key` is usually the better route).
 
+`neighbors(n_threads=)` (1.2.9) sets its threads and `backend="exact"` forces an exact search;
+the Rust search takes `metric="euclidean"`, `"cosine"` or `"sqeuclidean"`, and any other metric
+falls back to pynndescent with a warning. `uns["neighbors"]["params"]` does not record which
+search built the graph. From 1.2.9, `neighbors_kwargs=` passes search options to the searches
+inside `runGDR(groupby=None)`, `leiden_local`, `stitchSpace` and
+`predictCellTypeByGDR(return_integration=True)`.
+
 ---
 
 ## Marker-gene-guided DR (GDR) — `piaso.tl.runGDR` / `runGDRParallel` / `projectGDR`
@@ -1118,7 +1349,8 @@ top-`n_gene` markers per group, (3) scores every cell against each marker set wi
 (4) L2-normalizes. **That cell × marker-group score matrix is the embedding** — its width is the
 number of groups, not `n_svd_dims`. With `batch_key`, markers are selected **within each batch**
 and every cell is scored against all batches' sets, which integrates libraries by identity
-rather than by correction.
+rather than by correction. From 1.2.8 each batch's markers are COSG on the INFOG layer, and a
+group a batch lacks adds no column for that batch.
 
 **Reads** `layers[layer]` (normalized; default `infog`), `obs[groupby]` / `obs[batch_key]`; with
 `batch_key`, `infog_layer=<counts layer>` when `.X` is not raw counts (GDR re-runs INFOG per
@@ -1143,7 +1375,7 @@ piaso.tl.projectGDR(query, reference=adata, key_added="X_gdr_proj")          # n
 # query.obsm['X_gdr_proj'] has the REFERENCE's width; mode='reference' (comparable coords) | 'self' (new-batch scaling)
 ```
 
-Then `predictCellTypeByMarker(query, ..., use_rep="X_gdr_proj")` for label transfer. On a `.cytome`
+Then `piaso.tl.kamon(query, ..., use_rep="X_gdr_proj")` for label transfer. On a `.cytome`
 query the projection streams. Median cosine to a jointly computed embedding is ~0.97 on the
 cortex tutorial; if you need exact joint geometry, embed jointly.
 
@@ -1152,11 +1384,14 @@ cortex tutorial; if you need exact joint geometry, embed jointly.
 ## Gene-set scoring (PIASOscore) — `piaso.tl.score`
 
 **What it computes:** per-cell enrichment of a gene set against **expression-matched control
-sets** (each query gene's k nearest neighbours in mean/variance space; `n_ctrl_set=100`),
+sets** (each query gene's `n_nearest_neighbors=30` nearest genes in mean/variance space outside
+the set — `exclude_set_genes=True` from 1.2.7, `False` gives the draws of 1.2.6; `n_ctrl_set=100`),
 `score = score_query − score_ctrl_average`, with Monte-Carlo and pooled empirical p-values + BH
 FDR when `compute_pvalues=True`. All sets and their controls are evaluated as one sparse matmul
 per chunk in a **Rust kernel**, so a 300-set pathway database costs about the same as one set.
-Removes the depth correlation a naive mean carries (−0.24 → 0.01 on SEA-AD).
+Removes the depth correlation a naive mean carries (−0.24 → 0.01 on SEA-AD). For data in which
+one cell type is most of the cells, `ctrl_groupby=` (1.2.9; off by default) matches the controls
+on a subsample that takes the same number of cells from each group (a coarse clustering is enough).
 
 **Reads** `layers[layer]` (default `infog` — errors if absent). **Single set** → writes
 `obs[key_added]` + `uns[key_added]` (11 columns with p-values) and returns `None`. **Dict /
@@ -1181,9 +1416,9 @@ pathway is a marker of which cell type** (KEGG via `gseapy.parser.get_library`, 
 
 ---
 
-## Cell-type prediction — `predictCellTypeByMarker` / `predictCellTypeByGDR`
+## Cell-type prediction — `kamon` / `predictCellTypeByGDR`
 
-### `predictCellTypeByMarker` — from marker sets
+### `piaso.tl.kamon` (KAMON) — from marker sets
 
 Scores every cell against each cell type's marker set (PIASOscore on `score_layer`), assigns the
 argmax, then smooths over the kNN graph of `use_rep` (default `X_gdr` — **pass `use_rep="X_svd"` if
@@ -1193,11 +1428,11 @@ PIASOmarkerDB. **Writes** `obs[key_added]` (default `CellTypes_predicted`) plus 
 `obsm[key_added + "_score"]`. Labels are the **keys** of `marker_gene_set`.
 
 ```python
-# from a curated study — as_dict=True returns a TUPLE (table, dict): unpack both
-markers_df, marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)   # 1300 rows, 26 types
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_sets, score_layer="infog",
-                                 use_rep="X_gdr", key_added="CellTypes")
-adata.obs["CellTypes"].value_counts().head()        # '001 CLA-EPd-CTX Car3 Glut', '005 L5 IT CTX Glut', '319 Astro-TE NN', ...
+# from a curated study — as_dict=True returns the {cell_type: [genes]} dict alone (from 1.2.5)
+marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)   # 26 types (the table has 1300 rows)
+piaso.tl.kamon(adata, marker_gene_set=marker_sets, score_layer="infog",
+               use_rep="X_gdr", key_added="CellTypes")
+adata.obs["CellTypes"].value_counts().head()        # '001 CLA-EPd-CTX Car3 Glut', '005 L5 IT CTX Glut', '004 L6 IT CTX Glut', ...
 ```
 
 Labels keep the source taxonomy's names, which is a feature: they are traceable to the study.
@@ -1205,23 +1440,29 @@ Check the result against its own markers with `piaso.pl.dotplot(adata, <top gene
 groupby="CellTypes", standard_scale="var")`. Held-out accuracy on the cortex tutorial: 95.4 %
 with COSG `mu=10` markers on a GDR embedding.
 
+Options: `smooth_by="scores"` (1.2.7) averages the neighbours' scores instead of taking a vote of
+their labels; with `use_score=False` (p-values) a cell whose best p-value several types share
+takes the type with the higher score (1.2.8); `ctrl_groupby=` (1.2.9; off by default) is
+`piaso.tl.score`'s option for data in which one cell type is most of the cells. On a cytome,
+`score_layer` is honoured and the per-cell columns are written to `ds.cells` (1.2.8); before
+1.2.8, a cytome call without `cytome_layer` scored raw counts.
+
 ### `predictCellTypeByGDR` — reference-based label transfer (≥ 1.2.3)
 
 Concatenates reference and query, runs GDR jointly, Harmony-integrates `X_gdr`, trains an SVM
 on the reference labels and predicts the query. **Reads** `adata.layers[layer]` /
 `adata_ref.layers[layer_reference]` (default `"log1p"` — pass `"infog"` if that is what you have),
 `adata_ref.obs[reference_groupby]`, `adata.obs[query_groupby]`. **Writes**
-`adata.obs[key_added or "CellTypes_gdr"]`. Two contracts found by running it: query and reference need **disjoint cells
-with distinct `obs_names`**, and the `reference_groupby` column must **also exist in the query** (a placeholder
-value is fine) — otherwise `KeyError: '<reference_groupby>'`.
+`adata.obs[key_added or "CellTypes_gdr"]`. The query needs no `reference_groupby` column. From
+1.2.8 query and reference may share barcodes (before, they needed distinct `obs_names`), and an
+absent `"log1p"` layer is built from integer counts in `.X` (library size to 1e4, then log1p).
 
 ```python
-query.obs["CellTypes"] = "unknown"                                    # placeholder: the reference_groupby column must exist on the query
 piaso.tl.predictCellTypeByGDR(query, adata_ref, layer="infog", layer_reference="infog",
                               reference_groupby="CellTypes", query_groupby="leiden", key_added="CellTypes_gdr")
 ```
 
-Prefer `runGDR(save_reference=True)` + `projectGDR` + `predictCellTypeByMarker` when the
+Prefer `runGDR(save_reference=True)` + `projectGDR` + `kamon` when the
 reference's coordinates must stay fixed across many queries.
 
 ---
@@ -1237,8 +1478,12 @@ piaso.tl.leiden_local(adata, groupby="leiden", groups=["0"], resolution=0.2,
                       key_added="leiden_local", dr_method="X_svd")
 ```
 
-`dr_method` accepts `X_svd`, `X_svd_full`, `X_pca`, GDR / Harmony variants (the latter need
-`batch_key`).
+`dr_method` accepts `X_svd`, `X_svd_full`, `X_pca`, `X_gdr`, `X_pca_harmony` and
+`X_svd_full_harmony`; only the two Harmony methods use `batch_key`. Up to 1.2.8, `X_pca`, `X_gdr`
+and `X_pca_harmony` clustered every group on the object's own `obsm["X_pca"]` (or stopped with
+`KeyError: 'X_pca'`): re-run labels made that way. New in 1.2.9: `use_rep=` (cluster each group on
+an embedding the object already has), `embedding_seed`, `feature_selection` and
+`neighbors_kwargs`; in 1.2.7: `svd_stop_on` and `tmp_dir`.
 
 ---
 
@@ -1247,7 +1492,9 @@ piaso.tl.leiden_local(adata, groupby="leiden", groups=["0"], resolution=0.2,
 **Not spatial** despite the name ("Space" = embedding space). Builds a BBKNN graph across
 batches on `use_rep`, prunes edges between clusters whose COSG markers do not overlap, and applies
 one centroid correction to the embedding. **Writes** `obsm[key_added]` (default `X_stitch`).
-Requires `bbknn`; pin `annoy==1.16.3` (BBKNN segfaults with annoy ≥ 1.17). For most multi-sample
+Requires `bbknn`. With annoy ≥ 1.17 installed it raises `ImportError` before BBKNN runs (BBKNN
+would segfault): pin `annoy==1.16.3`, or pass `filter_bbknn_computation="pynndescent"` (honoured
+from 1.2.8). On a cytome, `stitchSpace` did no integration before 1.2.8. For most multi-sample
 data `runGDR(batch_key=)` is the simpler route.
 
 ---
@@ -1256,17 +1503,21 @@ data `runGDR(batch_key=)` is the simpler route.
 
 **SCALAR is a PIASO function, not a package.** It infers cell-type-resolved ligand–receptor
 interactions for **dissociated** data: `interaction_score = specificity[ligand, sender] ×
-specificity[receptor, receiver]`, with a permutation null built from expression-matched control
-genes (`n_nearest_neighbors=30` matched genes, `n_permutations=1000` by default) and BH FDR **per
-sender–receiver pair**. Two inputs, both now provided by the ecosystem:
+specificity[receptor, receiver]`, tested against expression-matched control genes: each partner's
+`n_nearest_neighbors=100` nearest genes in mean and variance give k × k control products, and the
+p-value is exact over them, `p = (#{products ≥ observed} + 1) / (k² + 1)`. BH FDR runs **per
+sender–receiver pair**. `n_permutations` is ignored (any value but its default warns). Two
+inputs, both provided by the ecosystem:
 
 - **`specificity_matrix`** (genes × cell types): COSG over **every** gene with its detection
-  filter off, `cosg.cosg(adata, groupby=, n_genes_user=adata.n_vars, mu=10,
-  remove_lowly_expressed=False)`, pivoted from `uns['cosg']` into a dense frame (code below; the
+  filter off. From 1.2.7 one call builds it, `piaso.tl.specificity_matrix(adata, groupby=,
+  cosg_mu=10, cosg_remove_lowly_expressed=False)` (float32; on the fixture equal to the pivot
+  below). On any version, pivot `cosg.cosg(adata, groupby=, n_genes_user=adata.n_vars, mu=10,
+  remove_lowly_expressed=False)` from `uns['cosg']` into a dense frame (code below; the
   same recipe as the SCALAR tutorial). With the filter on, COSG marks the genes it drops with
   **−1**, two of which multiply to +1, and `runSCALAR` refuses any negative entry (from
-  piaso-tools 1.2.4). `piaso.tl.specificity_matrix` keeps those sentinels, so it is **not** a
-  SCALAR input as it stands. SCALAR applies its own 10 % detection floor in the test. Scores are
+  piaso-tools 1.2.4) — so `specificity_matrix` with its default `cosg_remove_lowly_expressed=True`
+  is **not** a SCALAR input. SCALAR applies its own 10 % detection floor in the test. Scores are
   comparable **within** a sender–receiver pair, not across pairs; they go in raw.
 - **`lr_pairs`**: `piaso.data.load_lr_database("mouse" | "human", annotation=None)` fetches
   **CellChatDB** (mouse 3105 / human 2951 pairs; columns include `ligand`, `receptor`,
@@ -1281,23 +1532,27 @@ nlog10_p_value_fdr` (+ `annotation_col` if given).
 
 ```python
 import cosg, pandas as pd
+adata.layers["counts"] = adata.X.copy()                                            # COSG reads the raw counts
 cosg.cosg(adata, key_added="cosg", groupby="leiden", layer="counts", n_genes_user=adata.n_vars,
           mu=10, remove_lowly_expressed=False)                                    # every gene, no -1 sentinels
 names, scores = pd.DataFrame(adata.uns["cosg"]["names"]), pd.DataFrame(adata.uns["cosg"]["scores"])
 spec = pd.DataFrame(0.0, index=adata.var_names, columns=names.columns)             # (n_genes, n_groups)
 for c in names.columns:
     spec.loc[names[c].values, c] = scores[c].values
+# from 1.2.7, one call: spec = piaso.tl.specificity_matrix(adata, groupby="leiden", cosg_mu=10, cosg_remove_lowly_expressed=False)
 lr = piaso.data.load_lr_database("mouse")                                          # (3105, 28) CellChatDB
 res = piaso.tl.runSCALAR(adata, specificity_matrix=spec, lr_pairs=lr, layer="infog", groupby="leiden",
-                         annotation_col="annotation", n_permutations=1000, random_seed=42)
+                         annotation_col="annotation", random_seed=42)
 sig = res[res["p_value_fdr"] < 0.05]
 sig.groupby(["sender", "receiver"]).size().sort_values(ascending=False).head()
 ```
 
-(On the ~6k-cell fixture with cluster labels nothing reaches FDR < 0.05; on the 20k-nucleus
-SEA-AD cortex the tutorial reports 1.67 M tested interactions and VLMC → astrocyte collagen
-signalling on top.) Interaction **counts track cell-type abundance and marker sharpness** —
-compare pairs of comparable size. Plot one pair with the two specificities that produced it:
+(On the ~6k-cell fixture with its 22 Leiden clusters, 423 of the 1.47 M rows reach FDR < 0.05,
+in 148 of the 484 sender–receiver pairs, the most from endothelium (cluster 19) to pericytes
+(cluster 18), led by Pdgfb → Pdgfrb; on the 20k-nucleus SEA-AD cortex the tutorial reports
+1.67 M tested interactions and VLMC → astrocyte collagen signalling on top.) Interaction **counts
+track cell-type abundance and marker sharpness** — compare pairs of comparable size. Plot one pair
+with the two specificities that produced it:
 
 ```python
 sig = sig.copy()
@@ -1311,6 +1566,10 @@ piaso.pl.plotLigandReceptorInteraction(interactions_df=sig, specificity_df=spec,
 # piaso.pl.plotLigandReceptorLollipop(sig, cell_type_pairs=[...], col_cell_type_pair="CellTypeXCellType", ...)
 ```
 
+Use piaso-tools 1.2.8 or newer for these two plots: before it, the horizontal heatmap with one
+colormap swapped the ligand and receptor rows, and the vertical lollipop mislabelled its rows —
+redraw figures made with older versions.
+
 **Decision rule — SCALAR vs LARIS:** spatial coordinates → LARIS (`components/laris.md`); none →
 SCALAR. Same database either way; the natural pairing is SCALAR on the dissociated reference,
 LARIS on the section. On a targeted panel count complete pairs first (both genes measured).
@@ -1320,14 +1579,17 @@ LARIS on the section. On a targeted panel count complete pairs first (both genes
 ## PIASOmarkerDB — remote marker database client
 
 **A REST API client, not bundled data**: HTTP calls to `https://piaso.org/piasomarkerdb/api/v1/`
-(needs internet; caches under `~/.piaso/markers`). Python-only; from R or another agent use the
-`piaso-mcp` server's `query_marker_db` or the API directly. 36 studies, human + mouse, brain,
+(needs internet). From 1.2.8 nothing is cached unless you ask:
+`piaso.tl.PIASOmarkerDB(cache_dir=..., cache_ttl=86400)` keeps each answer for a day, and a
+failed request is retried 3 times. Python-only; from R or another agent use the
+`piaso-mcp` server's `query_marker_db` or the API directly. 116 study keys from about 53 atlases (2026-12-21), human + mouse, brain,
 blood, bone marrow, breast, thymus, whole-body atlases.
 
 - `piaso.tl.getMarkers(gene=, cell_type=, study=, species=, tissue=, condition=, min_score=,
   max_score=, limit=, as_dict=False, list_studies=False, list_cell_types=False, list_genes=False)`
   → DataFrame with `cell_type, condition, gene, species, specificity_score (a COSG score),
-  study_publication, tissue`; `as_dict=True` → **tuple** `(df, {cell_type: [genes]})`; the `list_*`
+  study_publication, tissue`; `as_dict=True` → the `{cell_type: [genes]}` dict alone (from 1.2.5;
+  `as_dict="both"` gives the old `(df, dict)` pair and is deprecated); the `list_*`
   flags → `list[str]`. `queryPIASOmarkerDB` is the same function.
 - `piaso.tl.analyzeMarkers(genes, n_top_genes=50, species=, tissue=, studies=, exclude_studies=,
   exclude_cell_types=)` — the reverse query: a gene list → ranked DataFrame of matching cell types
@@ -1338,10 +1600,10 @@ blood, bone marrow, breast, thymus, whole-body atlases.
 ```python
 studies = piaso.tl.getMarkers(list_studies=True)                                     # 36 study keys
 df = piaso.tl.getMarkers(gene="Sst")                                                 # where is Sst a marker, across studies
-markers_df, marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)
+marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)   # {cell_type: [genes]}
 names = pd.DataFrame(adata.uns["cosg"]["names"])                                     # after cosg.cosg(adata, groupby="leiden", ...)
 results, top_hits = piaso.tl.analyzeMarkers({c: list(names[c]) for c in names.columns}, species="Mouse")
-adata.obs["celltype_db"] = adata.obs["leiden"].map(top_hits)                        # e.g. '0' -> '038 DG-PIR Ex IMN'
+adata.obs["celltype_db"] = adata.obs["leiden"].map(top_hits)                        # e.g. '0' -> 'UL CPN'
 ```
 
 Cell-type names must match the study's vocabulary exactly (`list_cell_types=True` first).
@@ -1382,12 +1644,12 @@ works on AnnData or cytome:
 
 ## Plotting — `piaso.pl`
 
-All take AnnData or cytome, `save=` a path, `show=False` for headless use; set the house style
-once with `piaso.settings.set_figure_params(style="cell")`.
+All take AnnData or cytome, `save=` a path, `show=False` for headless use (`embedding` then
+returns the figure); set the house style once with `piaso.settings.set_figure_params(style="cell")`.
 
 | Call | Use |
 |---|---|
-| `embedding(data, basis="X_umap", color=, legend_loc="right"\|"on_data"\|"both", palette=, cmap=, vmin_pct=, vmax_pct=, ncol=)` (= `plotEmbedding`) | any embedding, categorical or continuous, one or several colours; `image=True` on spatial cytomes |
+| `embedding(data, basis="X_umap", color=, legend_loc="right"\|"on_data"\|"both", palette=, cmap=, vmin_pct=, vmax_pct=, ncol=)` (= `plotEmbedding`) | any embedding, categorical or continuous, one or several colours; `image=True` on spatial cytomes; from 1.2.8 `sort_order="size"` draws the largest category first so rare types end on top, and `vcenter=` centres a diverging map |
 | `plot_embeddings_split(data, color=, splitby=, basis=)` | one panel per category of `splitby` |
 | `dotplot(data, features, groupby=, standard_scale="var", layer=)` | marker check — the diagonal is the point |
 | `violin(data, features, groupby=)` / `plot_features_violin(data, features, groupby=)` | per-group QC and expression |
@@ -1416,7 +1678,8 @@ grid). `piaso.tl.inferRegulon` / `inferGRN` / `inferTFActivity` / `regulonActivi
 - `components/cosg.md` — the marker method every GDR / SCALAR / cytorete step calls.
 - `components/cytome.md` — the file format every function above streams from.
 - `workflows/end_to_end_scrnaseq.md` — the executed pipeline these blocks come from.
-- `gotchas.md` — layer contracts, deprecated names, the `as_dict` tuple, species-cased prefixes.
+- `gotchas.md` — layer contracts, deprecated names, what `getMarkers(as_dict=True)` returns,
+  species-cased prefixes, results that change on upgrading to 1.2.9.
 
 
 <!-- ===== workflows/end_to_end_scrnaseq.md ===== -->
@@ -1464,25 +1727,32 @@ adata.obs[["n_counts", "n_genes", "pct_counts_mt", "pct_counts_ribo"]].describe(
 piaso.pl.scatter(adata, x="n_counts", y="n_genes", color="pct_counts_mt", logx=True, logy=True, marginals=True)
 
 hi_c = np.percentile(adata.obs["n_counts"], 99)          # too MANY counts is a signal too (doublets)
+mt = adata.obs["pct_counts_mt"]
+mt_cut = mt.median() + 3 * 1.4826 * (mt - mt.median()).abs().median()   # median + 3 MAD: read from the data
 keep = ((adata.obs["n_counts"] >= 500) & (adata.obs["n_counts"] <= hi_c)
-        & (adata.obs["n_genes"] >= 250) & (adata.obs["pct_counts_mt"] <= 5.0))
+        & (adata.obs["n_genes"] >= 250) & (mt <= mt_cut))
 adata = adata[keep].copy()
 ```
-**Out:** filtered `adata`. Read the distribution before fixing a mitochondrial cut: nuclei sit near
-0 % (the cut does nothing), whole cells near 10 %+ (a fixed 10 % would remove healthy cells).
+**Out:** filtered `adata`. Read the distribution before choosing a mitochondrial cut; a fixed one
+assumes it. These nuclei have a median of 11 % (nuclear preparations still carry mitochondrial
+reads), so a fixed 5 % would remove four nuclei in five. The cut here is read from the data: a cell
+more than three median absolute deviations (MAD × 1.4826) above the median is an outlier, 31 % on
+the fixture, which keeps 5,747 of 5,973.
 Prefixes are case-sensitive and match nothing silently.
 
 ## Step 3 — Doublets
 
 ```python
 piaso.pp.scrublet(adata, expected_doublet_rate=0.06, random_state=0)   # PIASO's own Scrublet; library_key= for several libraries
-adata.obs["doublet_call"] = adata.obs["is_doublet"].astype(bool) | (adata.obs["scrublet_score"] > 0.3)
+adata.obs["doublet_call"] = adata.obs["is_doublet"].fillna(False).astype(bool) | (adata.obs["scrublet_score"] > 0.3)
 adata = adata[~adata.obs["doublet_call"]].copy()
 piaso.pp.filter_cells(adata, min_counts=500, min_features=250)
 ```
 **Out:** `obs["scrublet_score", "is_doublet", "doublet_call"]`; doublets removed. The automatic
 threshold is conservative (it needs a dip in the score distribution); `0.3` is a convention to
-read off the scatter and the per-cluster violins below.
+read off the scatter and the per-cluster violins below. From 1.2.8 a cell Scrublet cannot score
+(a library of fewer than 50 cells) has a NaN score and a missing call, which `.fillna(False)`
+keeps.
 
 ## Step 4 — INFOG normalization + informative genes
 
@@ -1500,7 +1770,8 @@ piaso.tl.leiden(adata, resolution=1.0, key_added="leiden")                  # ob
 piaso.tl.umap(adata, use_rep="X_svd")
 piaso.pl.embedding(adata, basis="X_umap", color="leiden", legend_loc="both")
 ```
-**Out:** `obsm["X_svd"]` (n × 50), `obs["leiden"]` (22 clusters on the fixture), `obsm["X_umap"]`.
+**Out:** `obsm["X_svd"]` (n × 50), `obs["leiden"]` (22 clusters on the fixture's 5,681 nuclei
+left after Steps 2–3), `obsm["X_umap"]`.
 
 ## Step 6 — COSG markers, and which clusters are artefacts
 
@@ -1544,13 +1815,14 @@ analyses clean cells in a space defined partly by the cells you removed.
 
 ## Step 8 — Cell types, not cluster numbers
 
-Two marker sources; compare them (they fail differently).
+Two marker sources; compare them (they fail differently). Cells are named by
+`piaso.tl.kamon` (KAMON; formerly `predictCellTypeByMarker`, the same function).
 
 ```python
 # Route A — PIASOmarkerDB (curated, live API). as_dict=True returns the {cell_type: [genes]} dict.
-marker_db = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_db, score_layer="infog",
-                                 use_rep="X_svd", key_added="CellTypes_db")       # use_rep defaults to X_gdr — pass the embedding you have
+marker_db = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)
+piaso.tl.kamon(adata, marker_gene_set=marker_db, score_layer="infog",
+               use_rep="X_svd", key_added="CellTypes_db")       # use_rep defaults to X_gdr — pass the embedding you have
 adata.obs["CellTypes_db"].value_counts().head()
 
 # Route B — your own clusters' COSG markers -> what PIASOmarkerDB calls them
@@ -1567,7 +1839,7 @@ piaso.pl.embedding(adata, basis="X_umap", color=["CellTypes_db", "CellTypes_cosg
 per-type QC with `gm = piaso.pp.calculateGroupMetrics(adata, groupby="CellTypes_db");
 piaso.pl.plotGroupMetrics(gm, data=adata, groupby="CellTypes_db")`. Route C — an annotated
 reference dataset of the same tissue: `cosg.cosg(ref, groupby="CellTypes", layer=...)` → marker
-dict → `predictCellTypeByMarker`; see `marker_based_annotation.md`.
+dict → `kamon`; see `marker_based_annotation.md`.
 
 ## Step 9 — GDR: rebuild the embedding from the cell types
 
@@ -1579,9 +1851,11 @@ piaso.pl.embedding(adata, basis="X_umap_gdr", color="CellTypes_db")
 adata.write_h5ad("e18_annotated.h5ad")
 ```
 **Out:** `obsm["X_gdr"]`, `uns["gdr"]`, `uns["gdr_reference"]` (so new samples can be projected
-with `piaso.tl.projectGDR`), `obsm["X_umap_gdr"]`. GDR's axes are cell-identity axes, so the
-embedding separates types rather than directions of maximum variance; with several samples pass
-`batch_key="sample", groupby=None` and it integrates by identity.
+with `piaso.tl.projectGDR`), `obsm["X_umap_gdr"]`. Labels here contain `/`
+(`"006 L4/5 IT CTX Glut"`): with anndata ≥ 0.13, `write_h5ad` after `runGDR` needs piaso-tools
+≥ 1.2.7, which stores such names in a form h5ad accepts. GDR's axes are cell-identity axes, so
+the embedding separates types rather than directions of maximum variance; with several samples
+pass `batch_key="sample", groupby=None` and it integrates by identity.
 
 ## Where to go next
 
@@ -1746,11 +2020,14 @@ pip install piaso-tools laris      # SCALAR lives in piaso-tools; laris pulls co
 ## Path A — SCALAR (dissociated single-cell) *(executed)*
 
 `piaso.tl.runSCALAR` scores `interaction = specificity[ligand, sender] × specificity[receptor,
-receiver]` with a permutation null from expression-matched control genes
-(`n_nearest_neighbors=30`, `n_permutations=1000`) and BH FDR **per sender–receiver pair**. Both
-inputs come from the ecosystem: the specificity matrix from COSG (all genes, detection filter
-off, so there are no −1 sentinels, which `runSCALAR` refuses), the pair list from CellChatDB via
-`piaso.data`.
+receiver]` against expression-matched control genes: each partner's `n_nearest_neighbors=100`
+nearest genes in mean and variance give k × k control products, the p-value is exact over them
+(`p = (#{products ≥ observed} + 1) / (k² + 1)`), and BH FDR runs **per sender–receiver pair**;
+`n_permutations` is ignored. Both inputs come from the ecosystem: the specificity matrix from
+COSG (all genes, detection filter off, so there are no −1 sentinels, which `runSCALAR` refuses;
+from 1.2.7 also `piaso.tl.specificity_matrix(adata, groupby=, cosg_mu=10,
+cosg_remove_lowly_expressed=False)`, equal to the pivot below on the fixture), the pair list from
+CellChatDB via `piaso.data`.
 
 Prerequisites: an AnnData with a normalized layer (`layers["infog"]`), a raw-counts layer (here
 `layers["counts"]`; the fixture has counts in `.X`), and a cell-type / cluster column.
@@ -1766,19 +2043,22 @@ names, scores = pd.DataFrame(adata.uns["cosg"]["names"]), pd.DataFrame(adata.uns
 spec = pd.DataFrame(0.0, index=adata.var_names, columns=names.columns)   # (n_genes, n_groups)
 for c in names.columns:
     spec.loc[names[c].values, c] = scores[c].values
+# from 1.2.7, one call: spec = piaso.tl.specificity_matrix(adata, groupby="leiden", cosg_mu=10, cosg_remove_lowly_expressed=False)
 lr = piaso.data.load_lr_database("mouse")                                 # CellChatDB (3105, 28); "human" -> 2951; annotation= to slice a mechanism
 res = piaso.tl.runSCALAR(adata, specificity_matrix=spec, lr_pairs=lr, layer="infog", groupby="leiden",
-                         annotation_col="annotation", n_permutations=1000, random_seed=42)
+                         annotation_col="annotation", random_seed=42)
 # DataFrame (no adata mutation): ligand, receptor, sender, receiver, interaction_score, p_value, p_value_fdr, nlog10_p_value_fdr, annotation
 sig = res[res["p_value_fdr"] < 0.05]
 sig.groupby(["sender", "receiver"]).size().sort_values(ascending=False).head()
 ```
 **Out:** a ranked interaction table (1.47 M rows on the fixture: ~3,000 usable pairs × 22² ordered
-cluster pairs). With Leiden clusters on 6k nuclei nothing reaches FDR < 0.05 — SCALAR wants real
-cell types with sharp markers; on the 20k-nucleus SEA-AD cortex the tutorial finds VLMC → astrocyte
-collagen signalling, ICAM2 → ITGAM/ITGB2 endothelium → microglia, and 1,102 significant
-interneuron → excitatory interactions. **Counts track abundance and marker sharpness** — compare
-pairs of comparable size before saying one type "talks more".
+cluster pairs). With Leiden clusters on 6k nuclei, 423 rows reach FDR < 0.05 in 148 of the 484
+sender–receiver pairs, the most from endothelium (cluster 19) to pericytes (cluster 18), led by
+Pdgfb → Pdgfrb. SCALAR wants real cell types with sharp markers; on the 20k-nucleus SEA-AD
+cortex the tutorial finds VLMC → astrocyte collagen signalling, ICAM2 → ITGAM/ITGB2 endothelium →
+microglia, and 1,102 significant interneuron → excitatory interactions. **Counts track
+abundance and marker sharpness** — compare pairs of comparable size before saying one type
+"talks more".
 
 Plot one pair with the two specificities that produced it, and split by mechanism:
 
@@ -1796,13 +2076,17 @@ ecm = sig[sig["annotation"] == "ECM-Receptor"]                            # same
 # piaso.pl.plotLigandReceptorLollipop(sig, cell_type_pairs=[...], col_cell_type_pair="CellTypeXCellType", sort_by_category=True)
 ```
 **Set `y_max` from the data** (default 10; scores top out below 1). The specificity matrix is
-the raw COSG λ: scores compare *within* a sender–receiver pair, not across pairs.
+the raw COSG λ: scores compare *within* a sender–receiver pair, not across pairs. Use
+piaso-tools 1.2.8 or newer for these plots: before it, the horizontal heatmap with one colormap
+swapped the ligand and receptor rows and the vertical lollipop mislabelled its rows — redraw
+older figures.
 
 ---
 
 ## Path B — LARIS (spatial) *(executed on the tonsil)*
 
-Three calls: diffuse the pairs over the spatial graph, build the (reusable) matched-gene null, run.
+Two calls: diffuse the pairs over the spatial graph, then score and test. Nothing has to be
+prepared for the test.
 
 **Preconditions:** coordinates in `adata.obsm["X_spatial"]` (LARIS's key — copy from `spatial` if
 needed), a cell-type column with no missing values, log-normalized `.X`.
@@ -1813,31 +2097,40 @@ adata = ad.read_h5ad("adata_tonsil.h5ad")                                 # 5,69
 # adata.obsm["X_spatial"] = np.asarray(adata.obsm["spatial"], dtype=np.float64)   # when coordinates are under scanpy's key
 lr_df = la.datasets.lrDatabase(species="human")                           # 2951 pairs; pairs with absent genes are dropped with a warning
 lr_data = la.tl.prepareLRInteraction(adata, lr_df, use_rep_spatial="X_spatial")      # new AnnData (5695 x 1985 LR pairs), var 'ligand::receptor'
-bg = la.tl.prepareLRBackground(adata, lr_df, use_rep_spatial="X_spatial")            # the expensive step (minutes); reusable across groupby / sweeps -> pickle it
 laris_lr, res = la.tl.runLARIS(lr_data, adata, use_rep="X_spatial", use_rep_spatial="X_spatial",
-                               groupby="cell_type", background=bg)                   # returns a TUPLE
-res[res.p_value_fdr < 0.05].nsmallest(6, "p_value")[["sender", "receiver", "interaction_name", "interaction_score", "p_value_fdr"]]
+                               groupby="cell_type", sort_by="p_value")             # returns a TUPLE; p-values included
+calls = res[res.in_family & (res.p_value_fdr < 0.05)]
+res.head(5)[["sender", "receiver", "interaction_name", "interaction_score", "p_value_fdr", "ligand_rank", "receptor_rank"]]
 ```
-**Out:** `laris_lr` (spatially specific LR pairs, scored) and `res`, one row per
-sender–receiver–pair: `interaction_score, p_value, p_value_fdr, nlog10_p_value_fdr` +
-diagnostics `null_matchability`, `null_support`, `pair_breadth`. P-values are exact tail counts —
-deterministic, floor `1/(n_matched_genes² + 1)` (1e-4 at defaults). Executed here on the tonsil:
-389,060 combinations, **1,372 significant at FDR < 0.05** (`n_matched_genes=30`; the tutorial's default run
-reports 1,345), with
-`FCER2::CR2` B_naive→B_naive on top by score and `C3::CR2` MRC→FDC among the most significant.
+**Out:** `laris_lr` (the first table: every pair ranked by the spatial specificity of its map) and
+`res`, one row per sender–receiver–pair, tested with the weaker-partner test.
+- **The test.** Each partner is ranked by its cell type specificity among genes matched in
+  detection, mean and variance; for a tested row of two different genes with a positive score,
+  p = (larger rank)².
+- **The adjustment.** Benjamini-Hochberg runs within each sender–receiver pair over the rows that
+  enter it (`in_family`; `test_status` says why a row does not).
+- **Executed on the tonsil:** 389,060 rows; **249 calls at FDR < 0.05** in 35 of the 194
+  sender–receiver pairs in contact (11 at 0.01, 811 at 0.10).
+- **The head of the calls.** `FCER2::CR2` from naive B cells to follicular dendritic cells, both
+  genes first among their 506 matched genes.
+- **What a call says.** The pair is more specific to its two cell types than random pairs of
+  expression-matched genes. It is neither a statement about each partner alone nor about binding.
 
 ```python
-la.pl.plotCCCHeatmap(res)                                                            # sender x receiver: significant pairs
-la.pl.plotCCCSpatial(lr_data, basis="X_spatial", interaction="C3::CR2", color_by="score")   # the per-cell score on the section — what LARIS is for
+la.pl.plotCCCHeatmap(res)                                                            # sender x receiver: calls
+la.pl.plotCCCSpatial(lr_data, basis="X_spatial", interaction="FCER2::CR2", color_by="score")   # the per-cell score on the section — what LARIS is for
 la.pl.plotCCCNetwork(res, cell_type_of_interest="FDC_LZDZ", interaction_direction="sending", data=adata, groupby="cell_type")
-la.pl.plotCCCDotPlot(res, interactions_to_plot=["C3::CR2", "FCER2::CR2"], senders=["MRC", "B_naive"], receivers=["FDC_LZDZ", "B_naive"])   # senders/receivers or sender_receiver_pairs= required
+la.pl.plotCCCDotPlot(res, interactions_to_plot=["FCER2::CR2", "C3::CR2"], senders=["B_naive", "MRC"], receivers=["FDC_LZDZ", "FDC_LZDZ"])   # senders/receivers paired element-wise
 ```
 
-Group by **clusters or coarse types** (LARIS tests every sender–receiver pair). Several samples
-or conditions → per-sample `res` tables → `la.tl.compareLARIS(...)` (subject-level statistics,
-volcano via `plotCompareLARIS`) or `compareLARISMatched` after `buildJointEmbedding` (compare at
-matched cell states). Same calls on a `.cytome`. Details, version notes (p-values changed in 0.12
-and 0.13; `n_permutations` is legacy) and the cross-condition family: `components/laris.md`.
+Group by **clusters or coarse types** (LARIS tests every sender–receiver pair).
+- **Before using a call:** `la.tl.traceLARIS` (which cells carry its spatial evidence) and
+  `la.tl.spatialAssociation` (whether the two genes share territory, without labels).
+- **Several samples or conditions:** `la.tl.compareLARISCounts` when raw counts are available;
+  otherwise per-sample `res` tables → `la.tl.compareLARIS`.
+- **Same calls on a `.cytome`.** The default test reads it into memory.
+- **More:** the earlier tests (`prepareLRBackground` + `background=`), version notes and the
+  cross-condition family are in `components/laris.md`.
 
 ---
 
@@ -1850,8 +2143,8 @@ and 0.13; `n_permutations` is legacy) and the cross-condition family: `component
 | Unit of the answer | (pair, sender, receiver) | per cell **and** (pair, sender, receiver) |
 | What constrains a hit | specificity in both partners | specificity **and** physical proximity |
 | Inputs | COSG over all genes (`remove_lowly_expressed=False`) + `piaso.data.load_lr_database` | `laris.datasets.lrDatabase` (same CellChatDB) |
-| Null | permutation over matched control genes (`n_permutations`) | exact enumeration over matched pseudo-pairs (`prepareLRBackground`) |
-| Function | `piaso.tl.runSCALAR` | `laris.tl.prepareLRInteraction` → `prepareLRBackground` → `runLARIS` |
+| Null | exact over the k × k products of expression-matched control genes (`n_nearest_neighbors=100`) | each partner ranked among genes matched in detection, mean and variance; p = (larger rank)² (weaker-partner test; nothing to prepare) |
+| Function | `piaso.tl.runSCALAR` | `laris.tl.prepareLRInteraction` → `runLARIS` |
 | Output can be | ranked, filtered, plotted | all of that, plus mapped onto the tissue (`plotCCCSpatial`) |
 
 
@@ -1860,10 +2153,11 @@ and 0.13; `n_permutations` is legacy) and the cross-condition family: `component
 # Workflow — marker-based cell-type annotation (and reference projection)
 
 Annotate cell types by scoring each cell against per-type marker sets with
-`piaso.tl.predictCellTypeByMarker`, smoothing over an embedding. Three ways to get the marker
-sets and the embedding, in order of preference; all blocks are executed on the `e18_v3_nuclei`
-fixture (see `data.md`). Mirrors the executed piaso.org tutorials *Marker-based cell type
-prediction* (95.4 % held-out accuracy on the cortex reference) and *projectGDR*.
+`piaso.tl.kamon` (KAMON; formerly `predictCellTypeByMarker`, the same function), smoothing over an
+embedding. Three ways to get the marker sets and the embedding, in order of preference; all
+blocks are executed on the `e18_v3_nuclei` fixture (see `data.md`). Mirrors the executed
+piaso.org tutorials *Marker-based cell type prediction* (95.4 % held-out accuracy on the cortex
+reference) and *projectGDR*.
 
 ## Install
 
@@ -1880,8 +2174,8 @@ pip install piaso-tools
 
 | You have | Route | Function |
 |---|---|---|
-| A matching curated study (tissue + species) | **A** — PIASOmarkerDB marker sets | `getMarkers(study=, as_dict=True)` → `predictCellTypeByMarker` |
-| An annotated reference dataset of the same tissue | **B** — COSG markers from the reference; optionally its GDR space | `cosg.cosg(ref, groupby=)` → dict → `predictCellTypeByMarker`; or `runGDR(ref, save_reference=True)` + `projectGDR(query, ref)` |
+| A matching curated study (tissue + species) | **A** — PIASOmarkerDB marker sets | `getMarkers(study=, as_dict=True)` → `kamon` |
+| An annotated reference dataset of the same tissue | **B** — COSG markers from the reference; optionally its GDR space | `cosg.cosg(ref, groupby=)` → dict → `kamon`; or `runGDR(ref, save_reference=True)` + `projectGDR(query, ref)` |
 | Only your clusters' markers | **C** — name them | `analyzeMarkers(dict)` → `top_hits` (see `markerdb_annotation.md`) |
 | A reference and you want a joint embedding | **D** | `predictCellTypeByGDR(query, ref, ...)` (≥ 1.2.3) |
 
@@ -1890,12 +2184,12 @@ pip install piaso-tools
 ```python
 import pandas as pd
 import piaso, cosg
-piaso.tl.getMarkers(list_studies=True)                     # 36 studies; pick the tissue/species match
-markers_df, marker_db = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)   # TUPLE — unpack both
+piaso.tl.getMarkers(list_studies=True)                     # 116 study keys (2026-12-21); pick the tissue/species match
+marker_db = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)   # the {cell_type: [genes]} dict
 len(marker_db)                                             # 26 cell types -> gene lists
 
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_db, score_layer="infog",
-                                 use_rep="X_svd", key_added="CellTypes_db")
+piaso.tl.kamon(adata, marker_gene_set=marker_db, score_layer="infog",
+               use_rep="X_svd", key_added="CellTypes_db")
 # writes obs['CellTypes_db'] + CellTypes_db_raw / _smoothed / _score / _smoothed_confidence / _confidence_smoothed
 # and obsm['CellTypes_db_score'] (cells x types)
 ```
@@ -1911,8 +2205,8 @@ cosg.cosg(ref, groupby="CellTypes", key_added="cosg", n_genes_user=30, mu=10, la
 names = pd.DataFrame(ref.uns["cosg"]["names"])
 marker_ref = {ct: list(names[ct]) for ct in names.columns}
 
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_ref, score_layer="infog",
-                                 use_rep="X_svd", key_added="CellTypes_ref")
+piaso.tl.kamon(adata, marker_gene_set=marker_ref, score_layer="infog",
+               use_rep="X_svd", key_added="CellTypes_ref")
 ```
 
 ### B′ — the reference's own GDR space, projected
@@ -1924,12 +2218,13 @@ must stay valid), freeze the reference's GDR and project:
 piaso.tl.runGDR(ref, batch_key="Sample", groupby=None, layer="infog", infog_layer="raw",
                 score_layer="infog", n_gene=30, key_added="X_gdr", save_reference=True)   # uns['gdr_reference']: marker sets + norms
 piaso.tl.projectGDR(adata, reference=ref, key_added="X_gdr_proj")   # query gets the REFERENCE's width; streams on a .cytome query
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_ref, score_layer="infog",
-                                 use_rep="X_gdr_proj", key_added="CellTypes_ref")
+piaso.tl.kamon(adata, marker_gene_set=marker_ref, score_layer="infog",
+               use_rep="X_gdr_proj", key_added="CellTypes_ref")
 ```
 `mode="reference"` (default) keeps coordinates comparable across queries; `mode="self"` treats the
 query as a new batch (falls back below 500 cells). `novelty_k` / `novelty_quantile` flag cells far
-from any reference cell — a type the reference lacks gets coordinates but not meaning. Executed on
+from any reference cell — a type the reference lacks gets coordinates but not meaning; for a
+reference built with `batch_key`, the novelty test is right only from 1.2.8. Executed on
 the fixture: `projectGDR` on a 30 % hold-out reproduces the reference's 22-dimensional space.
 
 ## Route D — joint embedding (`predictCellTypeByGDR`, ≥ 1.2.3)
@@ -1939,9 +2234,9 @@ piaso.tl.predictCellTypeByGDR(query, ref, layer="infog", layer_reference="infog"
                               reference_groupby="CellTypes", query_groupby="leiden", key_added="CellTypes_gdr")
 ```
 Concatenates reference + query, runs GDR jointly, Harmony-integrates, trains an SVM on the
-reference, predicts the query (`obs["CellTypes_gdr"]`). Query and reference must have **distinct
-`obs_names`** (disjoint cells), and the `reference_groupby` column must exist on the query too
-(`query.obs["CellTypes"] = "unknown"` as a placeholder). Prefer B′ when the reference's coordinates must not move.
+reference, predicts the query (`obs["CellTypes_gdr"]`). The query needs no `reference_groupby`
+column; from 1.2.8 query and reference may share barcodes (before, they needed distinct
+`obs_names`). Prefer B′ when the reference's coordinates must not move.
 
 ## Check the annotation, then use it
 
@@ -1971,8 +2266,8 @@ piaso.tl.runGDR(adata, groupby="CellTypes_db", layer="infog", key_added="X_gdr")
 
 - `marker_gene_set` may be any `{label: [genes]}` dict, a DataFrame (one column per type) or a
   list — you are not limited to COSG or PIASOmarkerDB. Labels are the dict's **keys**.
-- `getMarkers(..., as_dict=True)` **returns a tuple**; assigning it to one name hands the tuple to
-  `predictCellTypeByMarker`. Cell-type names follow the study's vocabulary exactly.
+- `getMarkers(..., as_dict=True)` returns the `{cell_type: [genes]}` dict alone (from 1.2.5); code
+  that unpacks a `(table, dict)` pair fails. Cell-type names follow the study's vocabulary exactly.
 - Held-out truth on the cortex reference: 95.4 % with `mu=10` markers on a GDR embedding vs
   91.5 % with `mu=1` markers on SVD — the embedding and marker specificity are worth ~4 points
   together; the residual errors are adjacent cortical layers.
@@ -1984,7 +2279,7 @@ piaso.tl.runGDR(adata, groupby="CellTypes_db", layer="infog", key_added="X_gdr")
 
 # Workflow — cell-type inference from PIASOmarkerDB
 
-Query **PIASOmarkerDB**, a curated marker database (36 studies, human + mouse; brain, blood, bone
+Query **PIASOmarkerDB**, a curated marker database (116 study keys from about 53 atlases on 2026-12-21, human + mouse; brain, blood, bone
 marrow, breast, thymus, whole-body atlases), over its live REST API: pull marker sets by study /
 gene / cell type, or go the other way — from a gene list (a cluster's COSG markers, a DE hit list)
 to the cell types it matches. All blocks are executed. Mirrors the executed piaso.org tutorial
@@ -1997,7 +2292,8 @@ pip install piaso-tools
 ```
 
 **Internet required.** The client issues HTTP calls to `https://piaso.org/piasomarkerdb/api/v1/`
-(cache under `~/.piaso/markers`); nothing is bundled. Python-only — from R or another agent use
+(from piaso-tools 1.2.8 nothing is cached unless you pass `cache_dir=` to
+`piaso.tl.PIASOmarkerDB`); nothing is bundled. Python-only — from R or another agent use
 the `piaso-mcp` server (`query_marker_db`, `list_studies`) or the REST endpoints
 `/markers?gene=|cell_type=|study=|species=|tissue=|limit=`, `/studies`, `/genes` directly.
 
@@ -2006,13 +2302,15 @@ the `piaso-mcp` server (`query_marker_db`, `list_studies`) or the REST endpoints
 ```python
 import pandas as pd
 import piaso
-studies = piaso.tl.getMarkers(list_studies=True)                  # list[str], 36 studies (getMarkers == queryPIASOmarkerDB)
-df = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex")  # (1300, 7): cell_type, condition, gene, species, specificity_score, study_publication, tissue
-marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)   # {cell_type: [genes]} (26 types)
+studies = piaso.tl.getMarkers(list_studies=True)                  # list[str], 116 study keys on 2026-12-21 (getMarkers == queryPIASOmarkerDB)
+df = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex")  # (1300, 7): cell_type, condition, gene, species, specificity_score, study_publication, tissue
+marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)   # {cell_type: [genes]} (26 types)
 ```
 `specificity_score` is a COSG score (higher = more exclusive to that type). **`as_dict=True`
 returns the dict alone** (piaso-tools >= 1.2.5; before, it returned a `(table, dict)` pair); call
-without it for the table. The dict is what `predictCellTypeByMarker` consumes.
+without it for the table. The dict is what `piaso.tl.kamon` (KAMON; formerly
+`predictCellTypeByMarker`, the same function) consumes. `AllenWholeMouseBrain2023_isocortex` is the
+current name of the study older code calls `AllenWholeMouseBrain_isocortex`.
 
 ## Step 2 — Ask the other way round
 
@@ -2020,9 +2318,9 @@ without it for the table. The dict is what `predictCellTypeByMarker` consumes.
 piaso.tl.getMarkers(gene="Sst")                                    # where is Sst a marker, across studies (interneurons AND gut enteroendocrine cells)
 piaso.tl.getMarkers(cell_type="Pvalb Gaba")                        # names must match the study vocabulary exactly
 piaso.tl.getMarkers(species="Mouse", limit=5)
-piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", min_score=5.0)
-piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", list_cell_types=True)[:6]   # ['001 CLA-EPd-CTX Car3 Glut', '004 L6 IT CTX Glut', ...]
-len(piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", list_genes=True))      # 23657
+piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", min_score=5.0)
+piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", list_cell_types=True)[:6]   # ['001 CLA-EPd-CTX Car3 Glut', '004 L6 IT CTX Glut', ...]
+len(piaso.tl.getMarkers(list_genes=True))      # 51469 on 2026-12-21: the whole database (list_genes filters by cell_type, species, tissue, min_score; not by study)
 ```
 Filters: `gene`, `cell_type`, `study`, `species`, `tissue`, `condition`, `min_score`, `max_score`,
 `limit`. `"Astro-TE"` returns 0 rows because the stored name is `"319 Astro-TE NN"` — list first.
@@ -2050,11 +2348,11 @@ cosg.cosg(adata, groupby="leiden", key_added="cosg", n_genes_user=25, layer="inf
 names = pd.DataFrame(adata.uns["cosg"]["names"])
 results, top_hits = piaso.tl.analyzeMarkers({c: list(names[c]) for c in names.columns},
                                             n_top_genes=25, species="Mouse")
-adata.obs["celltype_db"] = adata.obs["leiden"].map(top_hits)      # e.g. '0' -> '038 DG-PIR Ex IMN', '2' -> 'UL CPN'
+adata.obs["celltype_db"] = adata.obs["leiden"].map(top_hits)      # e.g. '0' -> 'UL CPN', '2' -> 'EX_DG'
 results["0"].head()                                                # the ranked candidates behind each call
 ```
 This is the fastest sanity check on an unnamed cluster. It **names** clusters; to label
-**cells** by score (and smooth over the embedding) use `predictCellTypeByMarker` with the study's
+**cells** by score (and smooth over the embedding) use `kamon` with the study's
 `marker_sets` (`marker_based_annotation.md`). The two compose: predict cells from a study's sets,
 then confirm cluster identities with `analyzeMarkers` on your own COSG markers.
 
@@ -2149,7 +2447,7 @@ ds.add_spatial_image("xenium_rep1", "morphology", img8,
 # a PNG/JPEG/TIFF path works too: ds.add_spatial_image("xenium", "morphology", "morphology_mip.ome.tif")
 ```
 The one number that must be right is the **scale factor**. The image is stored losslessly inside
-the same SQLite file and travels with the data.
+the same SQLite file and travels with the data; a filtered copy keeps it from cytome 0.3.9.
 
 ## Step 3 — Clusters and genes on the tissue *(from tutorial)*
 
@@ -2178,7 +2476,7 @@ macrophages, MZB1/TNFRSF17 → plasma cells off the top markers.
 ```python
 xy = ds.embeddings["RNA_spatial"]
 cx, cy = xy[ds.cells.to_pandas()["leiden"].astype(str).to_numpy() == "9"].mean(axis=0)
-cells_in = ds.cells_in_region(x=(cx - 250, cx + 250), y=(cy - 250, cy + 250))          # indexed R*-tree lookup, a 500 um window
+cells_in = ds.cells_in_region(x=(cx - 250, cx + 250), y=(cy - 250, cy + 250))          # indexed R*-tree lookup, a 500 um window; edges included from 0.3.9
 piaso.pl.plotEmbedding(ds, color="leiden", basis="spatial", image=True, img_key="morphology",
                        cell_mask=cells_in, point_size=6, alpha=0.85)                 # the query straight in; spatial_images.crop(...) cuts the matching pixels
 ```
@@ -2199,10 +2497,10 @@ cell_mask=)` zooms by coordinates.
 import laris
 lr_df = laris.datasets.lrDatabase(species="human")
 lr_data = laris.tl.prepareLRInteraction(adata, lr_df, use_rep_spatial="X_spatial")            # (cells x LR pairs) diffused over the spatial kNN graph
-bg = laris.tl.prepareLRBackground(adata, lr_df, use_rep_spatial="X_spatial")                 # exact matched-gene null; slow, reusable — build once
 laris_lr, res = laris.tl.runLARIS(lr_data, adata, use_rep="X_spatial", use_rep_spatial="X_spatial",
-                                  groupby="cell_type", background=bg)
-laris.pl.plotCCCSpatial(lr_data, basis="X_spatial", interaction=res.iloc[0]["interaction_name"], color_by="score")   # the score, on the section
+                                  groupby="cell_type", sort_by="p_value")                     # p-values from the weaker-partner test, nothing to prepare
+calls = res[res.in_family & (res.p_value_fdr < 0.05)]
+laris.pl.plotCCCSpatial(lr_data, basis="X_spatial", interaction=calls.iloc[0]["interaction_name"], color_by="score")   # the score, on the section
 ```
 Group by **clusters**, not hundreds of fine types (LARIS tests every sender–receiver pair). Full
 detail and the cross-condition estimators: `components/laris.md`, `ligand_receptor.md`.
@@ -2259,14 +2557,14 @@ import cytome, piaso, cosg
 ds = cytome.from_10x_h5("e18_v3_nuclei.h5", "e18.cytome", sample_name="E18")   # returns the OPEN dataset; keep using it
 ds.n_cells, ds.n_genes, sorted(ds.modalities)                                    # (5973, 32285, ['RNA'])
 
-# b) an .h5ad too large to load: stream it in
+# b) an .h5ad too large to load: stream it in (counts_layer="counts" when .X is normalized; honoured from 0.3.9)
 # ds = cytome.from_h5ad("big.h5ad", output="big.cytome", modality="RNA", backed=True, chunk_size=2048)
 
 # c) an AnnData already in memory (keeps layers, obsm as RNA_umap etc.)
 # ds = cytome.from_anndata(adata, modality="RNA", output="e18.cytome")
 
-# several samples -> one file
-# ds = cytome.merge(["s1.cytome", "s2.cytome"], output="merged.cytome", batch_key="sample_id")
+# several samples -> one file; each cell's input lands in cells['batch'] (batch_key="sample_id" would overwrite the sample)
+# ds = cytome.merge(["s1.cytome", "s2.cytome"], output="merged.cytome")
 ```
 **One writer per file**: use the returned Dataset; do not `cytome.open()` the same path while it
 is open. `ds.flush()` after your own writes, `ds.close()` at the end, `cytome.open(path)` to resume.
@@ -2325,7 +2623,7 @@ plausibly.
 cells = ds.cells.to_pandas()
 hi_c = np.percentile(cells["n_counts"], 99)
 keep = (~cells["leiden"].astype(str).isin(drop) & (cells["n_counts"] >= 500) & (cells["n_counts"] <= hi_c)
-        & (cells["n_genes"] >= 250) & ~(cells["is_doublet"].astype(bool) | (cells["scrublet_score"] > 0.3)))
+        & (cells["n_genes"] >= 250) & ~(cells["is_doublet"].fillna(False).astype(bool) | (cells["scrublet_score"] > 0.3)))
 piaso.pp.filter_cells(ds, mask=np.asarray(keep), inplace=False, output="e18_clean.cytome", overwrite=True)
 ds.close(); ds = cytome.open("e18_clean.cytome")
 
@@ -2339,10 +2637,13 @@ without writing.
 
 ## Step 6 — Annotation and scores, written back to the file
 
+`piaso.tl.kamon` (KAMON; formerly `predictCellTypeByMarker`, the same function) names the cells
+from a PIASOmarkerDB study:
+
 ```python
-markers_df, marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)
-piaso.tl.predictCellTypeByMarker(ds, marker_gene_set=marker_sets, modality="RNA", cytome_layer="infog",
-                                 score_layer="infog", use_rep="X_svd", key_added="CellTypes")   # -> cells['CellTypes']
+marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)   # {cell_type: [genes]}
+piaso.tl.kamon(ds, marker_gene_set=marker_sets, modality="RNA", cytome_layer="infog",
+               score_layer="infog", use_rep="X_svd", key_added="CellTypes")   # -> cells['CellTypes']
 ds.cells.to_pandas()["CellTypes"].value_counts().head()
 piaso.pl.embedding(ds, basis="X_umap", color="CellTypes"); piaso.pl.stackedBarplot(ds, groupby="CellTypes", splitby="leiden")
 
@@ -2370,13 +2671,15 @@ library(cytome)
 so  <- read_cytome("e18_clean.cytome", as = "Seurat")          # clusters, CellTypes, embeddings, graphs come along
 sce <- read_cytome("e18_clean.cytome", delayed = TRUE)         # out-of-core for scran / scuttle
 ```
-And back: `write_cytome(so, "from_r.cytome")` → any Python call above. See `components/cytome.md`.
+The store's counts are integers (from `from_10x_h5`), which cytome (R) reads from 0.1.4. And back:
+`write_cytome(so, "from_r.cytome")` → any Python call above. See `components/cytome.md`.
 
 ## Back to AnnData
 
 `adata = ds.to_anndata(modality="RNA")` restores `obsm['X_umap']`, `obsm['X_gdr']`,
 `layers['infog']` and the `cells` columns as `obs` — for anything that still wants an in-memory
-object.
+object. `layers=["infog"]` loads only the layers named and `layers=[]` reads `X` alone (cytome
+0.3.9); before 0.3.9, integer or boolean categoricals came back all-NaN.
 
 
 <!-- ===== gotchas.md ===== -->
@@ -2389,24 +2692,33 @@ each `components/*.md`. Every item here either bit a published tutorial or a hub
 ## Install / import
 
 - **Do not pin `matplotlib<3.9`.** piaso-tools ≥ 1.2.0 and cosg ≥ 1.1.2 import on current
-  matplotlib (verified on 3.11.1). Only piaso-tools ≤ 1.1.0 had the removed `cm.get_cmap`
+  matplotlib (verified on 3.11.2). Only piaso-tools ≤ 1.1.0 had the removed `cm.get_cmap`
   call; if you meet an old environment that fails on `import piaso`, upgrade (`pip install -U
-  piaso-tools`) rather than downgrading matplotlib.
+  piaso-tools`) rather than downgrading matplotlib. piaso-tools 1.2.8 and later require
+  matplotlib ≥ 3.6.
+- **piaso-tools needs Python ≥ 3.10 (from 1.2.8).** PyPI's wheels are for Linux x86_64 on
+  CPython 3.10–3.12; elsewhere pip builds from source, which needs Rust and a C compiler.
 - **`pip install piaso-tools` is the whole install.** It pulls `cosg` and `cytome` as hard
   dependencies; scanpy is **not** installed and **not** needed (`piaso-tools[scanpy]` is an
   interop extra). `pip install scrublet` and `scanpy[leiden]` are unnecessary: `piaso.pp.scrublet`
   and `piaso.tl.leiden` (PIASO's own Leiden; igraph as `backend="igraph"`) are built in.
-- **Conda channels lag PyPI.** `bioconda::piaso` was 1.0.3 and `bioconda::cosg` 1.1.3 when
-  piaso-tools 1.2.6 / cosg 1.2.0 were on PyPI; laris, cytome, cytorete and emergene have no conda
-  package. Prefer `pip`. R packages come from `https://genecell.r-universe.dev` (binaries) or
-  conda-forge `r-cosg`.
-- **Minimum versions the hub's blocks assume:** piaso-tools 1.2.5 (`getMarkers(as_dict=True)`
-  returns the dict alone from 1.2.5; `predictCellTypeByGDR` silently discarded its result on
-  AnnData in 1.2.0–1.2.2), cosg 1.1.2 (matplotlib fix, plain AnnData no
-  longer needs cytome), laris 0.13.0 (p-value model), cytome 0.3.0 (`counts` invariant).
-- **Emergene pins `annoy < 1.17.0`; PIASO `stitchSpace` (BBKNN) segfaults with newer annoy.**
-  `pip install emergene` caps annoy for this reason; pin `annoy==1.16.3` when running
-  `stitchSpace` (which also rejects `use_rep` embeddings containing NaN/Inf).
+- **Conda.** On 2026-12-21 bioconda had the PyPI releases: `bioconda::piaso` 1.2.9 (builds for
+  Linux x86_64 and aarch64 and macOS Intel and Apple Silicon — the binary route where PyPI has no
+  wheel), `bioconda::cosg` 1.2.1 and `bioconda::cytome` 0.4.0; laris, cytorete and emergene have
+  no conda package. Check the conda version before relying on it. R packages come from
+  `https://genecell.r-universe.dev` (binaries) or conda-forge `r-cosg`.
+- **Minimum versions the hub's blocks assume:** piaso-tools 1.2.8 on Python ≥ 3.10
+  (`piaso.tl.kamon`; `ctrl_groupby`, `neighbors(n_threads=)` and `leiden_local(use_rep=)` need
+  1.2.9; `getMarkers(as_dict=True)` returns the dict alone from 1.2.5; `predictCellTypeByGDR`
+  silently discarded its result on AnnData in 1.2.0–1.2.2), cosg 1.2.1 (required by piaso-tools
+  1.2.8 and laris 0.17.0), cytome 0.3.9 (`merge`'s default `batch_key`, `to_anndata(layers=)`;
+  `freeze` needs 0.4.0), cytome (R) 0.1.4 (integer counts and PIASO's stores), laris 0.17.0 (cell
+  type score and default test).
+- **Emergene pins `annoy < 1.17.0`; BBKNN segfaults with newer annoy.** `pip install emergene`
+  caps annoy for this reason. PIASO's `stitchSpace` raises `ImportError` before BBKNN runs when
+  annoy ≥ 1.17 is installed: pin `annoy==1.16.3`, or pass
+  `filter_bbknn_computation="pynndescent"` (honoured from 1.2.8). `stitchSpace` also rejects
+  `use_rep` embeddings containing NaN/Inf.
 
 ## Deprecated names an agent may meet in old notebooks
 
@@ -2414,7 +2726,7 @@ each `components/*.md`. Every item here either bit a published tutorial or a hub
 |---|---|---|
 | `piaso.tl.runSVDLazy(...)` | `piaso.tl.infog(adata, n_top_genes=)` then `piaso.tl.runSVD(adata, layer="infog")` (or `piaso.tl.infog_svd`) | `runSVDLazy` is a deprecated alias of `infog_svd` |
 | `laris.tl.runLARIS(lr_adata, adata=...)` | `laris.tl.runLARIS(lr_data, data, ...)` | `data=` also accepts a cytome Dataset or path |
-| `runLARIS(..., n_permutations=, n_repeats=)` | `bg = prepareLRBackground(...)`; `runLARIS(..., background=bg)` | `n_permutations` is legacy-only; passing it with `background=` raises a `FutureWarning`; `n_repeats` is ignored |
+| `runLARIS(..., n_permutations=, n_repeats=)` | `runLARIS(lr_data, data, groupby=...)` (the weaker-partner test, nothing to prepare); `background=bg` for the matched-gene test of 0.15–0.16 | `n_permutations` acts only with `test='legacy'` and warns otherwise; `n_repeats` is ignored |
 | `sc.tl.leiden(adata, key_added="Leiden")` in PIASO tutorials | `piaso.tl.leiden(adata)` → `obs["leiden"]` (lowercase) | old 1.1.0 tutorials used `Leiden`; downstream defaults now assume `leiden` |
 | `cosg.run_cosg_cytome_cpu(...)` / `cytome_layer=` | `cosg.cosg(path_or_ds, ...)` or `cosg.run_cosg_cytome(...)` / `layer=` | old names raise `TypeError` with a migration hint |
 | `piaso.tl.inferRegulon` / `regulonActivity` / `inferGRN` | `import cytorete; cytorete.inferRegulon(...)` | the `piaso.tl` names are forwarders that raise `ImportError` if cytorete is missing |
@@ -2444,18 +2756,45 @@ each `components/*.md`. Every item here either bit a published tutorial or a hub
   pass `infog_layer=<counts layer>` when `.X` is not raw counts (GDR re-runs INFOG per batch;
   pointing it at a scaled `.X` produces NaN and a failed SVD). Output width = number of marker
   groups, not `n_svd_dims`.
-- **`getMarkers(..., as_dict=True)` returns a TUPLE** `(markers_df, marker_sets)`. Assigning it
-  to one name hands the tuple to `predictCellTypeByMarker` — a mistake that reached three
-  published tutorials. Cell-type names must match the study's vocabulary exactly
-  (`"319 Astro-TE NN"`, not `"Astro-TE"`); use `list_cell_types=True` first.
-- **`predictCellTypeByMarker(use_rep=)` defaults to `X_gdr`.** If your pipeline produced only
-  `X_svd`, pass `use_rep="X_svd"`; smoothing needs that embedding to exist. Its labels are the
-  **keys** of `marker_gene_set` — cluster IDs if that is what you keyed by.
+- **`getMarkers(..., as_dict=True)` returns the `{cell_type: [genes]}` dict alone** (from
+  1.2.5; `as_dict="both"` gives the old `(markers_df, marker_sets)` pair and is deprecated).
+  Code that unpacks two names fails — or, with exactly two cell types, quietly gets two cell-type
+  names. Cell-type names must match the study's vocabulary exactly (`"319 Astro-TE NN"`, not
+  `"Astro-TE"`); use `list_cell_types=True` first.
+- **`piaso.tl.kamon(use_rep=)` defaults to `X_gdr`** (KAMON; formerly `predictCellTypeByMarker`,
+  the same function). If your pipeline produced only `X_svd`, pass `use_rep="X_svd"`; smoothing
+  needs that embedding to exist. Its labels are the **keys** of `marker_gene_set` — cluster IDs
+  if that is what you keyed by.
+- **Scrublet's unscored cells (from 1.2.8).** A cell `piaso.pp.scrublet` cannot score (a library
+  of fewer than 50 cells) gets a NaN score and a missing call, so `adata[~adata.obs["is_doublet"]]`
+  and `.astype(bool)` raise: use `.fillna(False).astype(bool)` or
+  `filter_cells(mask="~is_doublet")`, which keep those cells.
 - **Species-cased QC prefixes.** `calculateCellMetrics(prefix_vars={"mt": "mt-"})` for mouse,
   `"MT-"` for human (`Rps`/`Rpl` vs `RPS`/`RPL`). Matching nothing does not raise — it yields a
   column of zeros that reads like a clean sample.
 - **Re-run INFOG → SVD → neighbors → Leiden after removing cells/clusters.** The gene selection
   and SVD were fitted with the removed cells present.
+
+## Results that change on upgrading to 1.2.9
+
+Re-run these when a result made with an older piaso-tools must be compared with a new one; each
+has its way back.
+- **The neighbour graph, and everything clustered with defaults** (Leiden labels, UMAP,
+  `runGDR(groupby=None)`, `leiden_local`, `stitchSpace`): the Rust search is the default from 1.2.9.
+  `neighbors(backend="pynndescent", graph_backend="umap-learn")` — or that dict as
+  `neighbors_kwargs=` — gives the graphs of 1.2.8, at their `NUMBA_NUM_THREADS`.
+- **SVD and UMAP.** `runSVD` stops on the residuals from 1.2.7 (`stop_on="singular_values"` for
+  1.2.6's rule) and gives the same bits at any thread count from 1.2.8; `umap` uses the Rust
+  layout from 1.2.7 (`backend="umap-learn"` for 1.2.6's).
+- **PIASOscore controls** exclude the set's own genes from 1.2.7 (`exclude_set_genes=False` for
+  1.2.6's draws), so scores, `kamon` labels and GDR embeddings change.
+- **`kamon` or `score` on a cytome with default arguments** score `score_layer` (INFOG) from
+  1.2.8; before, raw counts.
+- **Batch-aware `runGDR`, `predictCellTypeByGDR`, and `projectGDR`'s novelty test** on a
+  reference built with `batch_key` (all 1.2.8).
+- **Scrublet calls and the two SCALAR plots** (1.2.8; see above and `components/piaso.md`).
+- **`leiden_local` with `dr_method="X_pca"`, `"X_gdr"` or `"X_pca_harmony"`**: up to 1.2.8 every
+  group was clustered on the object's own `obsm["X_pca"]`.
 
 ## cytome
 
@@ -2471,12 +2810,21 @@ each `components/*.md`. Every item here either bit a published tutorial or a hub
 - **One writer per file.** Use the Dataset that `from_10x_h5` / `from_anndata` returns; calling
   `cytome.open(path)` on the next line leaves two writers and the next write fails with
   `database is locked`. Call `ds.flush()` after writing columns/embeddings and `ds.close()` when done.
+- **Open read-only to leave a file unchanged.** `cytome.open(path, mode="r")` never writes; a plain
+  open by cytome 0.4.0 adds its tables to a store written by an older version. A store frozen with
+  `cytome.freeze(path, reason=...)` (0.4.0) opens read-only with a `ReadOnlyWarning`, and writes
+  raise `cytome.ReadOnlyError` until `cytome.unfreeze(path, reason=...)`.
+- **`cytome.merge` records each cell's input in `cells['batch']`** (the default `batch_key` from
+  0.3.9). `batch_key="sample_id"` overwrites each cell's own sample.
 - **`cosg.cosg(ds)` takes no `key_added`** (there is no `.uns`); it returns a dict whose columns
   are in `groups_order` — re-index any per-cluster table by that order before zipping.
 - **Subsetting a cytome is a copy**: `piaso.pp.filter_cells(ds, mask=, inplace=False, output=...)`
-  writes a new file; `cell_mask=` on plots/functions selects without writing.
-- **`cytome.from_10x_h5` needs `h5py`**, which `pip install cytome` alone does not declare (0.3.1) — install
-  `h5py` (or `cytome[anndata]`) in a cytome-only environment.
+  writes a new file; `cell_mask=` on plots/functions selects without writing. Filtering a
+  multi-library store with fragments needs cytome ≥ 0.3.9: earlier versions gave each kept cell
+  the fragments of every cell sharing its barcode, and dropped `.raw`, recorded categories,
+  spatial images and cell sets.
+- **`cytome.from_10x_h5` needs `h5py`**, which `pip install cytome` alone does not declare (still
+  true in 0.4.0) — install `h5py` (or `cytome[anndata]`) in a cytome-only environment.
 - `save_layer=True` on `infog` persists the normalized matrix on the file (costs disk, saves
   recomputation); `save_layer=False` normalizes on the fly.
 
@@ -2484,16 +2832,39 @@ each `components/*.md`. Every item here either bit a published tutorial or a hub
 
 - **Coordinates key is `X_spatial`** (`use_rep_spatial="X_spatial"`), not scanpy's `spatial` —
   copy or pass the key accordingly.
-- **P-values changed in 0.12 and 0.13.** Exact p-values need `bg = prepareLRBackground(adata,
-  lr_df, use_rep_spatial=)` (the expensive, reusable step) and `runLARIS(..., background=bg)`;
-  the floor is 1/10,001 at defaults, deterministic, no seed. Results from < 0.13 involving highly
-  expressed genes are not comparable.
-- **Defaults changed in 0.10**: `mu=0.25`, `sigma='adaptive'`, neighbourhood sizes 20,
-  `spatial_weight=3.0`. Results differ from < 0.10 by design.
-- Absent LR genes are now **dropped with a warning** (`unmatched='drop'`); pass
-  `unmatched='error'` for a custom database. The `groupby` column must have no missing values.
-- `runLARIS` returns a **tuple** `(laris_lr, res)` with `by_celltype=True` (default).
-- Group by clusters, not by hundreds of fine types: LARIS tests every sender–receiver pair.
+- **0.17 changed the cell type score and the default test.**
+  - The score is specificity × co-localization, and cell types with fewer than 3 cells in direct
+    contact score 0.
+  - A plain `runLARIS(lr_data, data, groupby=...)` returns p-values from the weaker-partner test;
+    nothing has to be prepared.
+  - The matched-gene test of 0.15–0.16 needs `bg = prepareLRBackground(...)` and
+    `runLARIS(..., background=bg)`.
+  - `background=None` runs the old sampled test with a warning.
+  - v0.16.2's numbers come back with `spatial_weight=3, abundance_weight=1, min_contact_cells=0,
+    background=bg`.
+- **The calls are `res[res.in_family & (res.p_value_fdr < 0.05)]`.**
+  - `p_value_fdr` is NaN for rows that are not tested (`test_status` says why).
+  - The adjustment is within each sender–receiver pair, so a count of calls is a count within
+    pairs.
+  - A call says the pair is more specific to its two cell types than random pairs of
+    expression-matched genes, not that each partner is, and not that the proteins bind.
+- **`computeDecoyFDR` takes `background=` only for a matched-gene table.** On a default-test table it
+  raises (laris 0.17.1): leave it out, and the decoy runs with the target's own test.
+- **The LR object and the expression data must agree.** They need the same cells, order, labels
+  and coordinates, and `runLARIS` raises otherwise. After relabelling, copy the column to both
+  (`lr_data.obs[col] = data.obs[col].to_numpy()`); a label-shuffle control must shuffle both.
+- **A sparse matrix that stores an entry twice is refused**: call `adata.X.sum_duplicates()` first.
+- **The default test reads the whole expression matrix.** A cytome is read into memory for it;
+  `calculate_pvalues=False` or the matched-gene test stay on disk.
+- **`plotCCCDotPlot` pairs `senders` and `receivers` element-wise** (equal length);
+  `plotCCCDotPlotFacet` plots every combination.
+- **Defaults changed in 0.10**: `mu=0.25`, `sigma='adaptive'`, neighbourhood sizes 20. Results
+  differ from < 0.10 by design.
+- **Absent LR genes are dropped with a warning** (`unmatched='drop'`); pass `unmatched='error'`
+  for a custom database. The `groupby` column must have no missing values.
+- **`runLARIS` returns a tuple** `(laris_lr, res)` with `by_celltype=True` (default), and the first
+  table alone with `by_celltype=False`.
+- **Group by clusters, not by hundreds of fine types**: LARIS tests every sender–receiver pair.
 
 ## cytorete
 
@@ -2508,8 +2879,13 @@ each `components/*.md`. Every item here either bit a published tutorial or a hub
 
 - **PIASOmarkerDB is a REMOTE REST API — it needs internet.** `piaso.tl.getMarkers` /
   `queryPIASOmarkerDB` / `analyzeMarkers` issue HTTP calls to
-  `https://piaso.org/piasomarkerdb/api/v1/`; caches under `~/.piaso/markers`. Python-only client;
-  R / other agents use the `piaso-mcp` server or the REST API directly.
+  `https://piaso.org/piasomarkerdb/api/v1/`. From 1.2.8 nothing is cached by default
+  (`piaso.tl.PIASOmarkerDB(cache_dir=..., cache_ttl=86400)` opts in) and a failed request is
+  retried 3 times. Python-only client; R / other agents use the `piaso-mcp` server or the REST
+  API directly.
+- **Study names.** `AllenWholeMouseBrain2023_isocortex` is the current name of the study older
+  notebooks call `AllenWholeMouseBrain_isocortex` (the server answered both on 2026-12-21); list
+  the names with `getMarkers(list_studies=True)`.
 
 
 <!-- ===== data.md ===== -->
@@ -2653,8 +3029,8 @@ Executed, human-reviewed tutorials at https://piaso.org/tutorials/ (generated AP
 
 ## annotation
 
-- [Marker-based cell type prediction](https://piaso.org/tutorials/marker-cell-type-prediction/) — predictCellTypeByMarker from COSG markers (mu=10) on a GDR embedding; 95.4% held-out accuracy; the same call against PIASOmarkerDB *(piaso, cosg)*
-- [PIASOmarkerDB API client](https://piaso.org/tutorials/markerdb-api/) — getMarkers by study/gene/cell_type/species; as_dict=True returns a tuple; analyzeMarkers from a gene list to cell types *(piaso)*
+- [Marker-based cell type prediction](https://piaso.org/tutorials/marker-cell-type-prediction/) — kamon (KAMON; formerly predictCellTypeByMarker) from COSG markers (mu=10) on a GDR embedding; 95.4% held-out accuracy; the same call against PIASOmarkerDB *(piaso, cosg)*
+- [PIASOmarkerDB API client](https://piaso.org/tutorials/markerdb-api/) — getMarkers by study/gene/cell_type/species; as_dict=True for the marker dict; analyzeMarkers from a gene list to cell types *(piaso)*
 
 ## gene-sets
 
@@ -2682,7 +3058,7 @@ Executed, human-reviewed tutorials at https://piaso.org/tutorials/ (generated AP
 ## cell-cell-interaction
 
 - [SCALAR: ligand-receptor interaction analysis](https://piaso.org/tutorials/scalar/) — load_lr_database -> COSG all-gene specificity matrix -> runSCALAR (exact matched-gene null, 1.67M interactions) -> plotLigandReceptorInteraction / Lollipop; split by CellChatDB annotation *(piaso, cosg)*
-- [LARIS: ligand-receptor interactions in spatial data](https://piaso.org/tutorials/laris/) — SCALAR vs LARIS decision; links the LARIS repo tutorials 01-08 *(laris)*
+- [LARIS: ligand-receptor interactions in spatial data](https://piaso.org/tutorials/laris/) — SCALAR vs LARIS decision; links the LARIS repo's tutorials *(laris)*
 
 ## plotting-data
 

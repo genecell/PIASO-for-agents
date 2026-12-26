@@ -12,8 +12,8 @@ hand-maintained copy. A CI drift check (`python build.py --check`) fails the bui
 canonical block against the **pinned component versions** on every push, nightly, and on
 component releases, so the guidance cannot silently rot.
 
-**Hub v0.2.2 · piaso-mcp 0.1.1 — tested against piaso-tools 1.2.6 · cosg 1.2.0 ·
-cytome 0.3.6 · laris 0.14.0 · emergene 1.0.2 · cytorete 0.1.1 · COSGR 1.0.0 · cytome (R) 0.1.3 (2026-09-29).**
+**Hub v0.2.3 · piaso-mcp 0.1.2 — tested against piaso-tools 1.2.9 · cosg 1.2.1 · cytome 0.4.0 ·
+laris 0.17.1 · emergene 1.0.2 · cytorete 0.1.1 · COSGR 1.0.0 · cytome (R) 0.1.4 (2026-12-22).**
 
 ## The ecosystem
 
@@ -54,10 +54,10 @@ takes `data=` as an AnnData, an open cytome Dataset or a `.cytome` path.
 | INFOG normalization | `piaso.tl.infog` | Information-content normalization of raw UMI counts + informative-gene selection |
 | GDR (marker-gene-guided DR) | `piaso.tl.runGDR` / `runGDRParallel` / `projectGDR` | Embedding whose axes are per-group COSG-marker scores; integrates batches by identity; frozen reference spaces |
 | Gene-set scoring (PIASOscore) | `piaso.tl.score` | Expression-matched-control scoring with per-cell p-values; whole pathway databases in one Rust matmul |
-| Cell-type prediction | `piaso.tl.predictCellTypeByMarker` / `predictCellTypeByGDR` | Marker-set and reference-based annotation |
+| Cell-type prediction | `piaso.tl.kamon` (KAMON; formerly `predictCellTypeByMarker`, the same function) / `predictCellTypeByGDR` | Marker-set and reference-based annotation |
 | SCALAR (single-cell LR) | `piaso.tl.specificity_matrix` + `runSCALAR` | Cell-type-resolved ligand–receptor inference for dissociated data, CellChatDB via `piaso.data.load_lr_database` |
 | Marker-guided integration | `piaso.tl.stitchSpace` | Batch correction of an embedding via COSG-marker graph pruning |
-| PIASOmarkerDB | `piaso.tl.getMarkers` / `analyzeMarkers` | Client for the curated marker database (36 studies, live API) |
+| PIASOmarkerDB | `piaso.tl.getMarkers` / `analyzeMarkers` | Client for the curated marker database (116 study keys from about 53 atlases, live API) |
 | Motif scanning | `piaso.pp.scan_motifs` + `piaso.data` motif/genome loaders | The Rust PWM engine cytorete builds on |
 
 **Pipeline building blocks (scanpy-free)**
@@ -78,10 +78,10 @@ takes `data=` as an AnnData, an open cytome Dataset or a `.cytome` path.
 - `canonical/workflows/` — end-to-end scRNA-seq (scanpy-free), streaming on a `.cytome`,
   marker-based annotation + reference projection, PIASOmarkerDB annotation, ligand–receptor
   (SCALAR and LARIS), spatial transcriptomics, gene regulatory networks.
-- `canonical/gotchas.md` (layer contracts, deprecated names, the `as_dict` tuple, species-cased
-  prefixes), `canonical/data.md` (registry, fixtures), and the **piaso.org tutorial index**
-  (generated into every target) so the agent can point the user at the executed tutorial for
-  their platform.
+- `canonical/gotchas.md` (layer contracts, deprecated names, what `getMarkers(as_dict=True)`
+  returns, species-cased prefixes, results that change on upgrading piaso-tools),
+  `canonical/data.md` (registry, fixtures), and the **piaso.org tutorial index** (generated into
+  every target) so the agent can point the user at the executed tutorial for their platform.
 
 ## Install (per agent)
 

@@ -80,7 +80,7 @@ ds.add_spatial_image("xenium_rep1", "morphology", img8,
 # a PNG/JPEG/TIFF path works too: ds.add_spatial_image("xenium", "morphology", "morphology_mip.ome.tif")
 ```
 The one number that must be right is the **scale factor**. The image is stored losslessly inside
-the same SQLite file and travels with the data.
+the same SQLite file and travels with the data; a filtered copy keeps it from cytome 0.3.9.
 
 ## Step 3 — Clusters and genes on the tissue *(from tutorial)*
 
@@ -109,7 +109,7 @@ macrophages, MZB1/TNFRSF17 → plasma cells off the top markers.
 ```python
 xy = ds.embeddings["RNA_spatial"]
 cx, cy = xy[ds.cells.to_pandas()["leiden"].astype(str).to_numpy() == "9"].mean(axis=0)
-cells_in = ds.cells_in_region(x=(cx - 250, cx + 250), y=(cy - 250, cy + 250))          # indexed R*-tree lookup, a 500 um window
+cells_in = ds.cells_in_region(x=(cx - 250, cx + 250), y=(cy - 250, cy + 250))          # indexed R*-tree lookup, a 500 um window; edges included from 0.3.9
 piaso.pl.plotEmbedding(ds, color="leiden", basis="spatial", image=True, img_key="morphology",
                        cell_mask=cells_in, point_size=6, alpha=0.85)                 # the query straight in; spatial_images.crop(...) cuts the matching pixels
 ```
@@ -130,10 +130,10 @@ cell_mask=)` zooms by coordinates.
 import laris
 lr_df = laris.datasets.lrDatabase(species="human")
 lr_data = laris.tl.prepareLRInteraction(adata, lr_df, use_rep_spatial="X_spatial")            # (cells x LR pairs) diffused over the spatial kNN graph
-bg = laris.tl.prepareLRBackground(adata, lr_df, use_rep_spatial="X_spatial")                 # exact matched-gene null; slow, reusable — build once
 laris_lr, res = laris.tl.runLARIS(lr_data, adata, use_rep="X_spatial", use_rep_spatial="X_spatial",
-                                  groupby="cell_type", background=bg)
-laris.pl.plotCCCSpatial(lr_data, basis="X_spatial", interaction=res.iloc[0]["interaction_name"], color_by="score")   # the score, on the section
+                                  groupby="cell_type", sort_by="p_value")                     # p-values from the weaker-partner test, nothing to prepare
+calls = res[res.in_family & (res.p_value_fdr < 0.05)]
+laris.pl.plotCCCSpatial(lr_data, basis="X_spatial", interaction=calls.iloc[0]["interaction_name"], color_by="score")   # the score, on the section
 ```
 Group by **clusters**, not hundreds of fine types (LARIS tests every sender–receiver pair). Full
 detail and the cross-condition estimators: `components/laris.md`, `ligand_receptor.md`.

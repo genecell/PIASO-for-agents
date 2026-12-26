@@ -41,25 +41,32 @@ adata.obs[["n_counts", "n_genes", "pct_counts_mt", "pct_counts_ribo"]].describe(
 piaso.pl.scatter(adata, x="n_counts", y="n_genes", color="pct_counts_mt", logx=True, logy=True, marginals=True)
 
 hi_c = np.percentile(adata.obs["n_counts"], 99)          # too MANY counts is a signal too (doublets)
+mt = adata.obs["pct_counts_mt"]
+mt_cut = mt.median() + 3 * 1.4826 * (mt - mt.median()).abs().median()   # median + 3 MAD: read from the data
 keep = ((adata.obs["n_counts"] >= 500) & (adata.obs["n_counts"] <= hi_c)
-        & (adata.obs["n_genes"] >= 250) & (adata.obs["pct_counts_mt"] <= 5.0))
+        & (adata.obs["n_genes"] >= 250) & (mt <= mt_cut))
 adata = adata[keep].copy()
 ```
-**Out:** filtered `adata`. Read the distribution before fixing a mitochondrial cut: nuclei sit near
-0 % (the cut does nothing), whole cells near 10 %+ (a fixed 10 % would remove healthy cells).
+**Out:** filtered `adata`. Read the distribution before choosing a mitochondrial cut; a fixed one
+assumes it. These nuclei have a median of 11 % (nuclear preparations still carry mitochondrial
+reads), so a fixed 5 % would remove four nuclei in five. The cut here is read from the data: a cell
+more than three median absolute deviations (MAD × 1.4826) above the median is an outlier, 31 % on
+the fixture, which keeps 5,747 of 5,973.
 Prefixes are case-sensitive and match nothing silently.
 
 ## Step 3 — Doublets
 
 ```python
 piaso.pp.scrublet(adata, expected_doublet_rate=0.06, random_state=0)   # PIASO's own Scrublet; library_key= for several libraries
-adata.obs["doublet_call"] = adata.obs["is_doublet"].astype(bool) | (adata.obs["scrublet_score"] > 0.3)
+adata.obs["doublet_call"] = adata.obs["is_doublet"].fillna(False).astype(bool) | (adata.obs["scrublet_score"] > 0.3)
 adata = adata[~adata.obs["doublet_call"]].copy()
 piaso.pp.filter_cells(adata, min_counts=500, min_features=250)
 ```
 **Out:** `obs["scrublet_score", "is_doublet", "doublet_call"]`; doublets removed. The automatic
 threshold is conservative (it needs a dip in the score distribution); `0.3` is a convention to
-read off the scatter and the per-cluster violins below.
+read off the scatter and the per-cluster violins below. From 1.2.8 a cell Scrublet cannot score
+(a library of fewer than 50 cells) has a NaN score and a missing call, which `.fillna(False)`
+keeps.
 
 ## Step 4 — INFOG normalization + informative genes
 
@@ -77,7 +84,8 @@ piaso.tl.leiden(adata, resolution=1.0, key_added="leiden")                  # ob
 piaso.tl.umap(adata, use_rep="X_svd")
 piaso.pl.embedding(adata, basis="X_umap", color="leiden", legend_loc="both")
 ```
-**Out:** `obsm["X_svd"]` (n × 50), `obs["leiden"]` (22 clusters on the fixture), `obsm["X_umap"]`.
+**Out:** `obsm["X_svd"]` (n × 50), `obs["leiden"]` (22 clusters on the fixture's 5,681 nuclei
+left after Steps 2–3), `obsm["X_umap"]`.
 
 ## Step 6 — COSG markers, and which clusters are artefacts
 
@@ -121,13 +129,14 @@ analyses clean cells in a space defined partly by the cells you removed.
 
 ## Step 8 — Cell types, not cluster numbers
 
-Two marker sources; compare them (they fail differently).
+Two marker sources; compare them (they fail differently). Cells are named by
+`piaso.tl.kamon` (KAMON; formerly `predictCellTypeByMarker`, the same function).
 
 ```python
 # Route A — PIASOmarkerDB (curated, live API). as_dict=True returns the {cell_type: [genes]} dict.
-marker_db = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_db, score_layer="infog",
-                                 use_rep="X_svd", key_added="CellTypes_db")       # use_rep defaults to X_gdr — pass the embedding you have
+marker_db = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)
+piaso.tl.kamon(adata, marker_gene_set=marker_db, score_layer="infog",
+               use_rep="X_svd", key_added="CellTypes_db")       # use_rep defaults to X_gdr — pass the embedding you have
 adata.obs["CellTypes_db"].value_counts().head()
 
 # Route B — your own clusters' COSG markers -> what PIASOmarkerDB calls them
@@ -144,7 +153,7 @@ piaso.pl.embedding(adata, basis="X_umap", color=["CellTypes_db", "CellTypes_cosg
 per-type QC with `gm = piaso.pp.calculateGroupMetrics(adata, groupby="CellTypes_db");
 piaso.pl.plotGroupMetrics(gm, data=adata, groupby="CellTypes_db")`. Route C — an annotated
 reference dataset of the same tissue: `cosg.cosg(ref, groupby="CellTypes", layer=...)` → marker
-dict → `predictCellTypeByMarker`; see `marker_based_annotation.md`.
+dict → `kamon`; see `marker_based_annotation.md`.
 
 ## Step 9 — GDR: rebuild the embedding from the cell types
 
@@ -156,9 +165,11 @@ piaso.pl.embedding(adata, basis="X_umap_gdr", color="CellTypes_db")
 adata.write_h5ad("e18_annotated.h5ad")
 ```
 **Out:** `obsm["X_gdr"]`, `uns["gdr"]`, `uns["gdr_reference"]` (so new samples can be projected
-with `piaso.tl.projectGDR`), `obsm["X_umap_gdr"]`. GDR's axes are cell-identity axes, so the
-embedding separates types rather than directions of maximum variance; with several samples pass
-`batch_key="sample", groupby=None` and it integrates by identity.
+with `piaso.tl.projectGDR`), `obsm["X_umap_gdr"]`. Labels here contain `/`
+(`"006 L4/5 IT CTX Glut"`): with anndata ≥ 0.13, `write_h5ad` after `runGDR` needs piaso-tools
+≥ 1.2.7, which stores such names in a form h5ad accepts. GDR's axes are cell-identity axes, so
+the embedding separates types rather than directions of maximum variance; with several samples
+pass `batch_key="sample", groupby=None` and it integrates by identity.
 
 ## Where to go next
 

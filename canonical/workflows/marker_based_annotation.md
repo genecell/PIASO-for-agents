@@ -1,10 +1,11 @@
 # Workflow — marker-based cell-type annotation (and reference projection)
 
 Annotate cell types by scoring each cell against per-type marker sets with
-`piaso.tl.predictCellTypeByMarker`, smoothing over an embedding. Three ways to get the marker
-sets and the embedding, in order of preference; all blocks are executed on the `e18_v3_nuclei`
-fixture (see `data.md`). Mirrors the executed piaso.org tutorials *Marker-based cell type
-prediction* (95.4 % held-out accuracy on the cortex reference) and *projectGDR*.
+`piaso.tl.kamon` (KAMON; formerly `predictCellTypeByMarker`, the same function), smoothing over an
+embedding. Three ways to get the marker sets and the embedding, in order of preference; all
+blocks are executed on the `e18_v3_nuclei` fixture (see `data.md`). Mirrors the executed
+piaso.org tutorials *Marker-based cell type prediction* (95.4 % held-out accuracy on the cortex
+reference) and *projectGDR*.
 
 ## Install
 
@@ -21,8 +22,8 @@ pip install piaso-tools
 
 | You have | Route | Function |
 |---|---|---|
-| A matching curated study (tissue + species) | **A** — PIASOmarkerDB marker sets | `getMarkers(study=, as_dict=True)` → `predictCellTypeByMarker` |
-| An annotated reference dataset of the same tissue | **B** — COSG markers from the reference; optionally its GDR space | `cosg.cosg(ref, groupby=)` → dict → `predictCellTypeByMarker`; or `runGDR(ref, save_reference=True)` + `projectGDR(query, ref)` |
+| A matching curated study (tissue + species) | **A** — PIASOmarkerDB marker sets | `getMarkers(study=, as_dict=True)` → `kamon` |
+| An annotated reference dataset of the same tissue | **B** — COSG markers from the reference; optionally its GDR space | `cosg.cosg(ref, groupby=)` → dict → `kamon`; or `runGDR(ref, save_reference=True)` + `projectGDR(query, ref)` |
 | Only your clusters' markers | **C** — name them | `analyzeMarkers(dict)` → `top_hits` (see `markerdb_annotation.md`) |
 | A reference and you want a joint embedding | **D** | `predictCellTypeByGDR(query, ref, ...)` (≥ 1.2.3) |
 
@@ -31,12 +32,12 @@ pip install piaso-tools
 ```python
 import pandas as pd
 import piaso, cosg
-piaso.tl.getMarkers(list_studies=True)                     # 36 studies; pick the tissue/species match
-markers_df, marker_db = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)   # TUPLE — unpack both
+piaso.tl.getMarkers(list_studies=True)                     # 116 study keys (2026-12-21); pick the tissue/species match
+marker_db = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)   # the {cell_type: [genes]} dict
 len(marker_db)                                             # 26 cell types -> gene lists
 
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_db, score_layer="infog",
-                                 use_rep="X_svd", key_added="CellTypes_db")
+piaso.tl.kamon(adata, marker_gene_set=marker_db, score_layer="infog",
+               use_rep="X_svd", key_added="CellTypes_db")
 # writes obs['CellTypes_db'] + CellTypes_db_raw / _smoothed / _score / _smoothed_confidence / _confidence_smoothed
 # and obsm['CellTypes_db_score'] (cells x types)
 ```
@@ -52,8 +53,8 @@ cosg.cosg(ref, groupby="CellTypes", key_added="cosg", n_genes_user=30, mu=10, la
 names = pd.DataFrame(ref.uns["cosg"]["names"])
 marker_ref = {ct: list(names[ct]) for ct in names.columns}
 
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_ref, score_layer="infog",
-                                 use_rep="X_svd", key_added="CellTypes_ref")
+piaso.tl.kamon(adata, marker_gene_set=marker_ref, score_layer="infog",
+               use_rep="X_svd", key_added="CellTypes_ref")
 ```
 
 ### B′ — the reference's own GDR space, projected
@@ -65,12 +66,13 @@ must stay valid), freeze the reference's GDR and project:
 piaso.tl.runGDR(ref, batch_key="Sample", groupby=None, layer="infog", infog_layer="raw",
                 score_layer="infog", n_gene=30, key_added="X_gdr", save_reference=True)   # uns['gdr_reference']: marker sets + norms
 piaso.tl.projectGDR(adata, reference=ref, key_added="X_gdr_proj")   # query gets the REFERENCE's width; streams on a .cytome query
-piaso.tl.predictCellTypeByMarker(adata, marker_gene_set=marker_ref, score_layer="infog",
-                                 use_rep="X_gdr_proj", key_added="CellTypes_ref")
+piaso.tl.kamon(adata, marker_gene_set=marker_ref, score_layer="infog",
+               use_rep="X_gdr_proj", key_added="CellTypes_ref")
 ```
 `mode="reference"` (default) keeps coordinates comparable across queries; `mode="self"` treats the
 query as a new batch (falls back below 500 cells). `novelty_k` / `novelty_quantile` flag cells far
-from any reference cell — a type the reference lacks gets coordinates but not meaning. Executed on
+from any reference cell — a type the reference lacks gets coordinates but not meaning; for a
+reference built with `batch_key`, the novelty test is right only from 1.2.8. Executed on
 the fixture: `projectGDR` on a 30 % hold-out reproduces the reference's 22-dimensional space.
 
 ## Route D — joint embedding (`predictCellTypeByGDR`, ≥ 1.2.3)
@@ -80,9 +82,9 @@ piaso.tl.predictCellTypeByGDR(query, ref, layer="infog", layer_reference="infog"
                               reference_groupby="CellTypes", query_groupby="leiden", key_added="CellTypes_gdr")
 ```
 Concatenates reference + query, runs GDR jointly, Harmony-integrates, trains an SVM on the
-reference, predicts the query (`obs["CellTypes_gdr"]`). Query and reference must have **distinct
-`obs_names`** (disjoint cells), and the `reference_groupby` column must exist on the query too
-(`query.obs["CellTypes"] = "unknown"` as a placeholder). Prefer B′ when the reference's coordinates must not move.
+reference, predicts the query (`obs["CellTypes_gdr"]`). The query needs no `reference_groupby`
+column; from 1.2.8 query and reference may share barcodes (before, they needed distinct
+`obs_names`). Prefer B′ when the reference's coordinates must not move.
 
 ## Check the annotation, then use it
 
@@ -112,8 +114,8 @@ piaso.tl.runGDR(adata, groupby="CellTypes_db", layer="infog", key_added="X_gdr")
 
 - `marker_gene_set` may be any `{label: [genes]}` dict, a DataFrame (one column per type) or a
   list — you are not limited to COSG or PIASOmarkerDB. Labels are the dict's **keys**.
-- `getMarkers(..., as_dict=True)` **returns a tuple**; assigning it to one name hands the tuple to
-  `predictCellTypeByMarker`. Cell-type names follow the study's vocabulary exactly.
+- `getMarkers(..., as_dict=True)` returns the `{cell_type: [genes]}` dict alone (from 1.2.5); code
+  that unpacks a `(table, dict)` pair fails. Cell-type names follow the study's vocabulary exactly.
 - Held-out truth on the cortex reference: 95.4 % with `mu=10` markers on a GDR embedding vs
   91.5 % with `mu=1` markers on SVD — the embedding and marker specificity are worth ~4 points
   together; the residual errors are adjacent cortical layers.

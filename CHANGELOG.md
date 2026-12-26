@@ -4,6 +4,134 @@ All notable changes to the PIASO-for-agents hub and the `piaso-mcp` server. The 
 server are versioned separately: the hub tag is the content release, `piaso-mcp` is the PyPI
 package that bundles a snapshot of it.
 
+## Hub v0.2.3 · piaso-mcp 0.1.2 — 2026-12-22
+
+Content for **laris 0.17.1**, **piaso-tools 1.2.9**, **cytome 0.4.0** and **cytome (R) 0.1.4**, released once LARIS published its tutorials 10 (reading a call) and 11 (without annotations), which the LARIS page refers to (LARIS `master` 423b77a, 2026-12-21). **piaso-mcp 0.1.2** bundles this content; its code is unchanged from 0.1.1, and `piaso_mcp.__version__` now matches the package version (it said 0.0.1).
+
+### laris 0.17.1
+
+The patch of 2026-12-22. Its scores, tests and call counts are those of 0.17.0 (next section): the
+tonsil numbers of the LARIS page were run again on 0.17.1 and are the same, and
+`spatialAssociation` gives the same table with both releases (10,000 random gene pairs).
+
+- **New block on the LARIS page: what a rewired database reproduces** (`computeDecoyFDR` and
+  `decoyReport`, run on the tonsil). The decoy runs with the target's own test. `background=`
+  belongs to a matched-gene target only, and raises with any other table; no page of the hub passed
+  it. The gotchas say the same.
+- **Default colours:** the page now says that they are distinct up to 102 groups from 0.17.1.
+- **Pins:** `tests/requirements.txt`, `meta.yaml`, the overview, `README.md` and `mcp/README.md`
+  record laris 0.17.1.
+- **Tests:** `test_laris_synthetic` also runs the rewired database with both tests, and checks that
+  a background with a default-test table raises. The whole suite (`PIASO_HEAVY=1`, 40 tests) passes
+  on these pins, and `tests/clean_env/run_laris.py` with laris 0.17.1 alone.
+
+### laris 0.17.0
+
+Content for **laris 0.17.0** (released 2026-12-20), with **cosg 1.2.1**, which laris 0.17.0 requires
+(`cosg>=1.2.1`); other pins unchanged. Prepared in the LARIS project and checked there: `build.py` and `build.py --check` pass; `tests/test_laris.py`
+(`PIASO_HEAVY=1`, 2 tests) and `tests/test_py_blocks.py -k laris` pass on laris 0.17.0.
+
+- **The default LARIS workflow needs nothing prepared.** `runLARIS(lr_data, data, groupby=...)`
+  returns p-values from the **weaker-partner test**: each partner is ranked by its cell type
+  specificity among genes matched in detection, mean and variance, and p = (larger rank)².
+  Benjamini-Hochberg runs within each sender–receiver pair. The calls are
+  `res[res.in_family & (res.p_value_fdr < 0.05)]`.
+  - `prepareLRBackground` + `background=` now select the matched-gene test of 0.15–0.16.
+  - The pages say what a call means and what it does not.
+- **The tonsil numbers are re-executed:** 249 calls at FDR < 0.05 (11 / 811 at 0.01 / 0.10) in 35
+  of 194 sender–receiver pairs, `FCER2::CR2` B_naive → FDC_LZDZ first. The matched-gene test gives
+  27 and the sampled test 48; v0.16.2 is reproduced with `spatial_weight=3, abundance_weight=1,
+  min_contact_cells=0, background=bg` (8 / 48 / 131).
+- **New in the LARIS component page:**
+  - the new score (specificity × co-localization, contact rule);
+  - the cell-identity checks between the two objects;
+  - `traceLARIS` and `spatialAssociation` for reading a call;
+  - `runLARIS(by_celltype=False)` and Emergene modules of LR maps for work without labels;
+  - `compareLARISCounts` / `rateAccounting` ahead of score-level `compareLARIS`;
+  - the cytome behaviour of the default test (it reads the expression into memory).
+- **Gotchas:** the 0.17 changes, the `in_family` calls, the identity checks, duplicate sparse
+  entries, and that `plotCCCDotPlot` pairs senders and receivers element-wise.
+- **Pins and checks in this repository:** `tests/requirements.txt` installs cosg 1.2.1 with laris
+  (0.17.0 then), and `meta.yaml` and the overview record it. The whole suite (`PIASO_HEAVY=1`,
+  40 tests) passes on these pins, and `tests/clean_env/run_laris.py` runs unchanged with laris
+  0.17.0 alone (the CI clean-environment job installs the latest laris).
+- **Tests:** `test_laris.py` asserts the default test and keeps a matched-gene test.
+  `test_py_blocks.py::test_laris_synthetic_with_background` becomes `test_laris_synthetic` and
+  covers both tests. The old assertions (top score `FCER2::CR2`, an `annotation` column) no longer
+  hold in 0.17.
+
+### piaso-tools 1.2.9
+
+Content for **piaso-tools 1.2.9** (2026-12-01), checked against the installed release; the
+documented minimum is now 1.2.8.
+
+- **KAMON.** `piaso.tl.kamon` (KAMON; formerly `predictCellTypeByMarker`, the same function, from
+  1.2.8) wherever the hub names marker-based annotation, with the old name once per page. KAMON
+  is a trigger name and one of the overview's functions that are not packages. Its newer
+  options: `smooth_by="scores"`, ties with `use_score=False`, `ctrl_groupby`, and `score_layer`
+  honoured on a cytome.
+- **Errors fixed** (already wrong at 1.2.6):
+  - `getMarkers(as_dict=True)` returns the dict alone (since 1.2.5); the blocks that still
+    unpacked a `(table, dict)` pair would fail.
+  - `predictCellTypeByGDR` needs no placeholder `reference_groupby` column on the query.
+  - SCALAR's null is exact over the k × k matched products (`n_nearest_neighbors=100`), not a
+    permutation null with k = 30; `n_permutations` is ignored.
+  - PyPI wheels are for Linux x86_64 only (CPython 3.10–3.12), not macOS or Windows.
+  - piaso.md's SCALAR block reads a counts layer it never made; it makes it now.
+  - The overview recorded cytome (R) 0.1.0 while `meta.yaml` recorded 0.1.3.
+- **Install.** Python ≥ 3.10 and matplotlib ≥ 3.6 from 1.2.8; a source build needs Rust;
+  bioconda carries the current piaso (Linux x86_64 and aarch64, macOS), cosg and cytome, so
+  "conda lags PyPI" is gone.
+- **Upgrading.** A new gotchas section lists the results that change on upgrading to 1.2.9 and
+  the way back for each: the Rust neighbour search (1.2.9), SVD (1.2.7–1.2.8), UMAP (1.2.7),
+  PIASOscore's controls (1.2.7), `kamon`/`score` on a cytome, batch-aware GDR, Scrublet, the LR
+  plots and `leiden_local`'s methods.
+- **Also documented:** `specificity_matrix(..., cosg_remove_lowly_expressed=False)` as SCALAR's
+  input (equal to the hand-built pivot on the fixture); shared barcodes and the built log1p
+  layer in `predictCellTypeByGDR`; Scrublet's unscored cells (`.fillna(False)` in the blocks);
+  `leiden_local`'s corrected methods and new options; `neighbors` options and
+  `neighbors_kwargs`; `stitchSpace` and annoy; the PIASOmarkerDB cache; `projectGDR` novelty;
+  labels with `/` under anndata 0.13; `embedding(sort_order=, vcenter=)`. The PIASOmarkerDB
+  study is `AllenWholeMouseBrain2023_isocortex`.
+
+### cytome 0.4.0 and cytome (R) 0.1.4
+
+- **Python:** `merge`'s default `batch_key` (`"batch"`, 0.3.9; the blocks no longer overwrite
+  `sample_id`); read-only opens (`mode="r"`) and frozen stores (`freeze` / `unfreeze`,
+  `ReadOnlyError`, 0.4.0); `to_anndata(layers=)`; `from_anndata(force=True)`;
+  `from_h5ad(counts_layer=)`; numpy-style indexing; `validate` and `ds.repair()`; the CLI's
+  `export-fragments` and `validate --quick`; filtering multi-library stores with fragments; spatial
+  images in filtered copies and `cells_in_region` edges; `zstandard` required from 0.3.7; `h5py`
+  still undeclared.
+- **R 0.1.4:** reads PIASO's and `from_10x_h5` stores (0.1.3 could not), writes values by name
+  and leaves out partial layers with a warning, writes graphs that reach `to_anndata().obsp`,
+  needs `assay = "RNA"` for an SCT default assay; `cytome_stream()` returns a list (the block
+  `unlist()`s it and reopens the handle it uses).
+
+### Numbers re-run, pins and checks
+
+- **Re-run on piaso-tools 1.2.9** (the E18 fixture, as the pages write it):
+  - unchanged: 22 Leiden clusters and the 22-wide GDR in piaso.md's pipeline, 1.47 M SCALAR rows;
+  - SCALAR now calls 423 rows at FDR < 0.05 (the pages said none), most of them endothelium →
+    pericytes, led by Pdgfb → Pdgfrb;
+  - the KAMON head, the `analyzeMarkers` examples (`'0' -> 'UL CPN'`) and cytome.md's 5,858
+    cells and 608-cell cluster 0;
+  - end_to_end's mitochondrial cut is now read from the data (median + 3 MAD, 31 % on the fixture,
+    whose median is 11 %): the fixed 5 % it replaces kept 1,195 of 5,973 nuclei, and Steps 1–5 now
+    give 22 clusters on 5,681 nuclei;
+  - PIASOmarkerDB: 116 study keys from about 53 atlases (was "36 studies"; 2026-12-21);
+    `getMarkers(list_genes=True)` lists the whole database's genes (51,469; `study=` does not
+    filter it), which the page now says;
+  - cytorete's SEA-AD numbers (3,411 edges, 15 regulons, median 45 targets) are unchanged.
+- **Pins:** `tests/requirements.txt` installs piaso-tools 1.2.9 and cytome 0.4.0; `meta.yaml`
+  (`min_version_for_docs` 1.2.8, cytome (R) 0.1.4, tested 2026-12-21), the overview, `README.md`
+  and `mcp/README.md` record the same. One trigger phrase is shorter so that KAMON fits the
+  1,024-character skill description (1,023).
+- **Checks:** `build.py --check` passes; the whole suite (`PIASO_HEAVY=1`, 40 tests, the LARIS
+  tonsil and the cytorete SEA-AD run included) passes on these pins; `tests/test_r_blocks.R`
+  passes with COSGR 1.0.0 (its cytome (R) round-trip was skipped: no R here had cytome (R)
+  installed). No test changed.
+
 ## Hub v0.2.2 — 2026-09-29
 
 Content and pins as v0.2.1; **piaso-mcp 0.1.1** is unchanged and bundles v0.2.1.

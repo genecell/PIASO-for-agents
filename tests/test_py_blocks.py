@@ -198,7 +198,7 @@ def test_scalar_with_ecosystem_inputs(adata):
 
 
 @skip_func
-def test_laris_synthetic_with_background(adata):
+def test_laris_synthetic(adata):
     """LARIS API contract on synthetic coordinates (the real spatial run is tests/test_laris.py)."""
     import laris as la, numpy as np, pandas as pd
     ad = adata[:1500].copy()
@@ -210,11 +210,26 @@ def test_laris_synthetic_with_background(adata):
     lr_small = lr_df[lr_df.ligand.isin(present) & lr_df.receptor.isin(present)].head(300)   # keep CI ~30 s; the full DB runs in test_laris.py
     lr_data = la.tl.prepareLRInteraction(ad, lr_small, use_rep_spatial="X_spatial")
     assert lr_data.n_obs == ad.n_obs and "::" in lr_data.var_names[0]
-    bg = la.tl.prepareLRBackground(ad, lr_small, use_rep_spatial="X_spatial", n_pool=500, n_matched_genes=8, verbosity=0)
     laris_lr, res = la.tl.runLARIS(lr_data, ad, use_rep="X_spatial", use_rep_spatial="X_spatial",
-                                   groupby="CellTypes", background=bg, n_top_lr=200)
+                                   groupby="CellTypes", n_top_lr=200)         # default: the weaker-partner test
+    assert res.attrs.get("laris_null") == "weaker-partner"
     assert {"sender", "receiver", "interaction_name", "interaction_score", "p_value", "p_value_fdr",
-            "null_matchability", "null_support", "pair_breadth"} <= set(res.columns)
+            "ligand_rank", "receptor_rank", "support", "in_family", "test_status", "pair_breadth"} <= set(res.columns)
+    bg = la.tl.prepareLRBackground(ad, lr_small, use_rep_spatial="X_spatial", n_pool=500, n_matched_genes=8, verbosity=0)
+    _, res_mg = la.tl.runLARIS(lr_data, ad, use_rep="X_spatial", use_rep_spatial="X_spatial",
+                               groupby="CellTypes", background=bg, n_top_lr=200)   # a background selects the matched-gene test
+    assert res_mg.attrs.get("laris_null") == "matched-gene"
+    assert {"null_matchability", "null_support", "pair_breadth"} <= set(res_mg.columns)
+    # the rewired database runs with the target's own test; a background belongs to a matched-gene target only (laris 0.17.1)
+    kw = dict(prepare_kwargs=dict(use_rep_spatial="X_spatial"), verbosity=0,
+              run_kwargs=dict(use_rep="X_spatial", use_rep_spatial="X_spatial", groupby="CellTypes", n_top_lr=200))
+    q, decoy = la.tl.computeDecoyFDR(ad, lr_small, res, **kw)
+    assert decoy.attrs.get("laris_null") == "weaker-partner" and len(q) == len(res)
+    assert "per_threshold" in la.tl.decoyReport(res, decoy, verbosity=0)
+    with pytest.raises(ValueError, match="background"):
+        la.tl.computeDecoyFDR(ad, lr_small, res, background=bg, **kw)
+    _, decoy_mg = la.tl.computeDecoyFDR(ad, lr_small, res_mg, background=bg, **kw)
+    assert decoy_mg.attrs.get("laris_null") == "matched-gene"
 
 
 @skip_func

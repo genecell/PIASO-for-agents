@@ -1,8 +1,8 @@
-# Pinned to meta.yaml version_last_tested (2026-09-29). CI installs exactly these.
-piaso-tools==1.2.6
-cosg==1.2.0
-cytome==0.3.6
-laris==0.14.0
+# Pinned to meta.yaml version_last_tested (2026-12-22). CI installs exactly these.
+piaso-tools==1.2.9
+cosg==1.2.1
+cytome==0.4.0
+laris==0.17.1
 emergene==1.0.2
 cytorete==0.1.1
 harmonypy

@@ -2,7 +2,7 @@
 
 > Agent-neutral knowledge hub for the PIASO single-cell omics ecosystem (Gord Fishell Lab, HMS / Broad). One canonical source generates every agent format (Claude skill, Cursor rules, AGENTS.md, llms.txt, MCP).
 
-Tested against: piaso-tools 1.2.6 · cosg 1.2.0 · COSGR 1.0.0 · cytome 0.3.6 · cytome (R) 0.1.3 · laris 0.14.0 · emergene 1.0.2 · cytorete 0.1.1 · PIASO-data v0.9.0 (2026-09-29). Tutorials: https://piaso.org/tutorials/ · API reference: https://piaso.org/api/
+Tested against: piaso-tools 1.2.9 · cosg 1.2.1 · COSGR 1.0.0 · cytome 0.4.0 · cytome (R) 0.1.4 · laris 0.17.1 · emergene 1.0.2 · cytorete 0.1.1 · PIASO-data v0.9.0 (2026-12-22). Tutorials: https://piaso.org/tutorials/ · API reference: https://piaso.org/api/
 
 ## Components
 - [PIASO](https://raw.githubusercontent.com/genecell/PIASO-for-agents/master/canonical/components/piaso.md): python, analysis layer: QC, doublets, INFOG normalization, SVD/GDR, clustering, annotation, gene-set scoring (PIASOscore), SCALAR, plotting, piaso.data; install `pip install piaso-tools`
@@ -10,7 +10,7 @@ Tested against: piaso-tools 1.2.6 · cosg 1.2.0 · COSGR 1.0.0 · cytome 0.3.6 �
 - [COSGR](https://raw.githubusercontent.com/genecell/PIASO-for-agents/master/canonical/components/cosg.md): r, COSG for Seurat / SingleCellExperiment objects in R; install `install.packages("COSG", repos = "https://genecell.r-universe.dev")` (documented with cosg)
 - [cytome](https://raw.githubusercontent.com/genecell/PIASO-for-agents/master/canonical/components/cytome.md): python, single-file SQLite .cytome store; the streaming backend every other component reads/writes (matrices, cells/genes tables, embeddings, graphs, fragments, tissue images, provenance); install `pip install cytome`
 - [cytome (R)](https://raw.githubusercontent.com/genecell/PIASO-for-agents/master/canonical/components/cytome.md): r, native R reader / writer / streamer for .cytome -> SingleCellExperiment or Seurat; no Python dependency; not an analysis package; install `install.packages("cytome", repos = "https://genecell.r-universe.dev")` (documented with cytome)
-- [LARIS](https://raw.githubusercontent.com/genecell/PIASO-for-agents/master/canonical/components/laris.md): python, ligand-receptor interaction analysis in SPATIAL transcriptomics (per-cell scores, spatial specificity, sender-receiver cell-type scores, exact matched-gene p-values, cross-condition comparison); install `pip install laris`
+- [LARIS](https://raw.githubusercontent.com/genecell/PIASO-for-agents/master/canonical/components/laris.md): python, ligand-receptor interaction analysis in SPATIAL transcriptomics (per-cell scores, spatial specificity, sender-receiver cell-type scores tested by the weaker-partner test, label-free diagnostics, cross-condition comparison); install `pip install laris`
 - [Emergene](https://raw.githubusercontent.com/genecell/PIASO-for-agents/master/canonical/components/emergene.md): python, individual-cell differential transcriptomics across conditions; install `pip install emergene`
 - [cytorete](https://raw.githubusercontent.com/genecell/PIASO-for-agents/master/canonical/components/cytorete.md): python, cell-type-resolved gene regulatory network (regulon) inference on the PIASO stack; RNA regulon chain shipped, multiome/ATAC chains withheld; install `pip install cytorete`
 
@@ -45,8 +45,8 @@ Tested against: piaso-tools 1.2.6 · cosg 1.2.0 · COSGR 1.0.0 · cytome 0.3.6 �
 - [COSG across batches](https://piaso.org/tutorials/cosg-batch/): batch_key scores per batch and averages; batch_cell_number_threshold
 - [COSG on the GPU](https://piaso.org/tutorials/cosg-gpu/): device='gpu'; measured speed-ups by matrix size
 - [COSG on spatial transcriptomics](https://piaso.org/tutorials/cosg-spatial/): organ markers on a whole embryo section, plotted in tissue space
-- [Marker-based cell type prediction](https://piaso.org/tutorials/marker-cell-type-prediction/): predictCellTypeByMarker from COSG markers (mu=10) on a GDR embedding; 95.4% held-out accuracy; the same call against PIASOmarkerDB
-- [PIASOmarkerDB API client](https://piaso.org/tutorials/markerdb-api/): getMarkers by study/gene/cell_type/species; as_dict=True returns a tuple; analyzeMarkers from a gene list to cell types
+- [Marker-based cell type prediction](https://piaso.org/tutorials/marker-cell-type-prediction/): kamon (KAMON; formerly predictCellTypeByMarker) from COSG markers (mu=10) on a GDR embedding; 95.4% held-out accuracy; the same call against PIASOmarkerDB
+- [PIASOmarkerDB API client](https://piaso.org/tutorials/markerdb-api/): getMarkers by study/gene/cell_type/species; as_dict=True for the marker dict; analyzeMarkers from a gene list to cell types
 - [Gene set scoring (PIASOscore)](https://piaso.org/tutorials/gene-set-scoring/): piaso.tl.score with compute_pvalues; why matched controls; a whole pathway database at once; COSG on the score matrix; on a cytome
 - [KEGG and drug-target gene sets](https://piaso.org/tutorials/kegg-drug-targets/): 320 pathways + 659 drug target sets scored per cell, then which cell type each belongs to
 - [Motif analysis](https://piaso.org/tutorials/motif-analysis/): genome -> promoters -> PWM scan (piaso.pp.scan_motifs) -> enrichment; the background choice
@@ -62,7 +62,7 @@ Tested against: piaso-tools 1.2.6 · cosg 1.2.0 · COSGR 1.0.0 · cytome 0.3.6 �
 - [cytorete on spatial data](https://piaso.org/tutorials/cytorete-spatial-stereoseq/): regulons across a whole embryo section, compared against published regulons
 - [Regulon dynamics across development](https://piaso.org/tutorials/cytorete-regulon-dynamics/): half a million bins, eight stages
 - [SCALAR: ligand-receptor interaction analysis](https://piaso.org/tutorials/scalar/): load_lr_database -> COSG all-gene specificity matrix -> runSCALAR (exact matched-gene null, 1.67M interactions) -> plotLigandReceptorInteraction / Lollipop; split by CellChatDB annotation
-- [LARIS: ligand-receptor interactions in spatial data](https://piaso.org/tutorials/laris/): SCALAR vs LARIS decision; links the LARIS repo tutorials 01-08
+- [LARIS: ligand-receptor interactions in spatial data](https://piaso.org/tutorials/laris/): SCALAR vs LARIS decision; links the LARIS repo's tutorials
 - [Plotting](https://piaso.org/tutorials/plotting/): piaso.pl end to end: embedding, dotplot, violin, scatter, split embeddings
 - [Colour palettes](https://piaso.org/tutorials/color-palettes/): built-in palettes (piaso.pl.color.*) and custom ones
 - [Datasets and genome references](https://piaso.org/tutorials/datasets-and-references/): piaso.data.list_datasets / load_dataset / fetch_dataset / dataset_info; genomes; caching and data_dir

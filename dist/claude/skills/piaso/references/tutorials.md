@@ -34,8 +34,8 @@ Executed, human-reviewed tutorials at https://piaso.org/tutorials/ (generated AP
 
 ## annotation
 
-- [Marker-based cell type prediction](https://piaso.org/tutorials/marker-cell-type-prediction/) — predictCellTypeByMarker from COSG markers (mu=10) on a GDR embedding; 95.4% held-out accuracy; the same call against PIASOmarkerDB *(piaso, cosg)*
-- [PIASOmarkerDB API client](https://piaso.org/tutorials/markerdb-api/) — getMarkers by study/gene/cell_type/species; as_dict=True returns a tuple; analyzeMarkers from a gene list to cell types *(piaso)*
+- [Marker-based cell type prediction](https://piaso.org/tutorials/marker-cell-type-prediction/) — kamon (KAMON; formerly predictCellTypeByMarker) from COSG markers (mu=10) on a GDR embedding; 95.4% held-out accuracy; the same call against PIASOmarkerDB *(piaso, cosg)*
+- [PIASOmarkerDB API client](https://piaso.org/tutorials/markerdb-api/) — getMarkers by study/gene/cell_type/species; as_dict=True for the marker dict; analyzeMarkers from a gene list to cell types *(piaso)*
 
 ## gene-sets
 
@@ -63,7 +63,7 @@ Executed, human-reviewed tutorials at https://piaso.org/tutorials/ (generated AP
 ## cell-cell-interaction
 
 - [SCALAR: ligand-receptor interaction analysis](https://piaso.org/tutorials/scalar/) — load_lr_database -> COSG all-gene specificity matrix -> runSCALAR (exact matched-gene null, 1.67M interactions) -> plotLigandReceptorInteraction / Lollipop; split by CellChatDB annotation *(piaso, cosg)*
-- [LARIS: ligand-receptor interactions in spatial data](https://piaso.org/tutorials/laris/) — SCALAR vs LARIS decision; links the LARIS repo tutorials 01-08 *(laris)*
+- [LARIS: ligand-receptor interactions in spatial data](https://piaso.org/tutorials/laris/) — SCALAR vs LARIS decision; links the LARIS repo's tutorials *(laris)*
 
 ## plotting-data
 

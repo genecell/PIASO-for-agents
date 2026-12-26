@@ -1,6 +1,6 @@
 # Workflow — cell-type inference from PIASOmarkerDB
 
-Query **PIASOmarkerDB**, a curated marker database (36 studies, human + mouse; brain, blood, bone
+Query **PIASOmarkerDB**, a curated marker database (116 study keys from about 53 atlases on 2026-12-21, human + mouse; brain, blood, bone
 marrow, breast, thymus, whole-body atlases), over its live REST API: pull marker sets by study /
 gene / cell type, or go the other way — from a gene list (a cluster's COSG markers, a DE hit list)
 to the cell types it matches. All blocks are executed. Mirrors the executed piaso.org tutorial
@@ -13,7 +13,8 @@ pip install piaso-tools
 ```
 
 **Internet required.** The client issues HTTP calls to `https://piaso.org/piasomarkerdb/api/v1/`
-(cache under `~/.piaso/markers`); nothing is bundled. Python-only — from R or another agent use
+(from piaso-tools 1.2.8 nothing is cached unless you pass `cache_dir=` to
+`piaso.tl.PIASOmarkerDB`); nothing is bundled. Python-only — from R or another agent use
 the `piaso-mcp` server (`query_marker_db`, `list_studies`) or the REST endpoints
 `/markers?gene=|cell_type=|study=|species=|tissue=|limit=`, `/studies`, `/genes` directly.
 
@@ -22,13 +23,15 @@ the `piaso-mcp` server (`query_marker_db`, `list_studies`) or the REST endpoints
 ```python
 import pandas as pd
 import piaso
-studies = piaso.tl.getMarkers(list_studies=True)                  # list[str], 36 studies (getMarkers == queryPIASOmarkerDB)
-df = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex")  # (1300, 7): cell_type, condition, gene, species, specificity_score, study_publication, tissue
-marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)   # {cell_type: [genes]} (26 types)
+studies = piaso.tl.getMarkers(list_studies=True)                  # list[str], 116 study keys on 2026-12-21 (getMarkers == queryPIASOmarkerDB)
+df = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex")  # (1300, 7): cell_type, condition, gene, species, specificity_score, study_publication, tissue
+marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)   # {cell_type: [genes]} (26 types)
 ```
 `specificity_score` is a COSG score (higher = more exclusive to that type). **`as_dict=True`
 returns the dict alone** (piaso-tools >= 1.2.5; before, it returned a `(table, dict)` pair); call
-without it for the table. The dict is what `predictCellTypeByMarker` consumes.
+without it for the table. The dict is what `piaso.tl.kamon` (KAMON; formerly
+`predictCellTypeByMarker`, the same function) consumes. `AllenWholeMouseBrain2023_isocortex` is the
+current name of the study older code calls `AllenWholeMouseBrain_isocortex`.
 
 ## Step 2 — Ask the other way round
 
@@ -36,9 +39,9 @@ without it for the table. The dict is what `predictCellTypeByMarker` consumes.
 piaso.tl.getMarkers(gene="Sst")                                    # where is Sst a marker, across studies (interneurons AND gut enteroendocrine cells)
 piaso.tl.getMarkers(cell_type="Pvalb Gaba")                        # names must match the study vocabulary exactly
 piaso.tl.getMarkers(species="Mouse", limit=5)
-piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", min_score=5.0)
-piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", list_cell_types=True)[:6]   # ['001 CLA-EPd-CTX Car3 Glut', '004 L6 IT CTX Glut', ...]
-len(piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", list_genes=True))      # 23657
+piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", min_score=5.0)
+piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", list_cell_types=True)[:6]   # ['001 CLA-EPd-CTX Car3 Glut', '004 L6 IT CTX Glut', ...]
+len(piaso.tl.getMarkers(list_genes=True))      # 51469 on 2026-12-21: the whole database (list_genes filters by cell_type, species, tissue, min_score; not by study)
 ```
 Filters: `gene`, `cell_type`, `study`, `species`, `tissue`, `condition`, `min_score`, `max_score`,
 `limit`. `"Astro-TE"` returns 0 rows because the stored name is `"319 Astro-TE NN"` — list first.
@@ -66,11 +69,11 @@ cosg.cosg(adata, groupby="leiden", key_added="cosg", n_genes_user=25, layer="inf
 names = pd.DataFrame(adata.uns["cosg"]["names"])
 results, top_hits = piaso.tl.analyzeMarkers({c: list(names[c]) for c in names.columns},
                                             n_top_genes=25, species="Mouse")
-adata.obs["celltype_db"] = adata.obs["leiden"].map(top_hits)      # e.g. '0' -> '038 DG-PIR Ex IMN', '2' -> 'UL CPN'
+adata.obs["celltype_db"] = adata.obs["leiden"].map(top_hits)      # e.g. '0' -> 'UL CPN', '2' -> 'EX_DG'
 results["0"].head()                                                # the ranked candidates behind each call
 ```
 This is the fastest sanity check on an unnamed cluster. It **names** clusters; to label
-**cells** by score (and smooth over the embedding) use `predictCellTypeByMarker` with the study's
+**cells** by score (and smooth over the embedding) use `kamon` with the study's
 `marker_sets` (`marker_based_annotation.md`). The two compose: predict cells from a study's sets,
 then confirm cluster identities with `analyzeMarkers` on your own COSG markers.
 

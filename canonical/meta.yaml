@@ -10,8 +10,8 @@
 
 hub:
   name: PIASO-for-agents
-  version: "0.2.2"
-  tested_on: "2026-09-29"
+  version: "0.2.3"
+  tested_on: "2026-12-22"
   description: >-
     Agent-neutral knowledge hub for the PIASO single-cell omics ecosystem
     (Gord Fishell Lab, HMS / Broad). One canonical source generates every
@@ -50,13 +50,13 @@ components:
     role: "analysis layer: QC, doublets, INFOG normalization, SVD/GDR, clustering, annotation, gene-set scoring (PIASOscore), SCALAR, plotting, piaso.data"
     repo: https://github.com/genecell/PIASO
     docs: https://piaso.org
-    language: [python]                       # + bundled Rust extension (wheels for Linux/macOS/Windows, py3.9-3.12)
+    language: [python]                       # + bundled Rust extension (PyPI wheels: Linux x86_64, CPython 3.10-3.12; elsewhere a source build needs Rust); Python >= 3.10 from 1.2.8
     pypi: piaso-tools
-    conda: "bioconda::piaso (lags PyPI — 1.0.3 at last check; prefer pip)"
+    conda: "bioconda::piaso (1.2.9 on 2026-12-21; builds for linux-64, linux-aarch64, osx-64, osx-arm64)"
     import: piaso                            # piaso.tl|tools, piaso.pp|preprocessing, piaso.pl|plotting, piaso.data, piaso.settings
     aliases: {tools: tl, preprocessing: pp, plotting: pl}   # runtime-identical objects
-    version_last_tested: "1.2.6"
-    min_version_for_docs: "1.2.5"            # getMarkers(as_dict=True) returns the dict alone from 1.2.5; predictCellTypeByGDR needs >= 1.2.3
+    version_last_tested: "1.2.9"
+    min_version_for_docs: "1.2.8"            # kamon from 1.2.8; ctrl_groupby, neighbors(n_threads=) and leiden_local(use_rep=) need 1.2.9; getMarkers(as_dict=True) returns the dict alone from 1.2.5; predictCellTypeByGDR needs >= 1.2.3
     license: BSD-3-Clause
     install: "pip install piaso-tools"
     extras: {scanpy: "pip install 'piaso-tools[scanpy]'  # interop only; core needs no scanpy", leiden: "pip install 'piaso-tools[leiden]'", harmony: "pip install 'piaso-tools[harmony]'"}
@@ -72,9 +72,9 @@ components:
     docs: https://piaso.org/tutorials/cosg-markers/
     language: [python]
     pypi: cosg
-    conda: "bioconda::cosg (lags PyPI — 1.1.3 at last check; prefer pip)"
+    conda: "bioconda::cosg (1.2.1 on 2026-12-21)"
     import: cosg                             # cosg.cosg(...) — polymorphic: AnnData | .cytome path | open CytomeDataset
-    version_last_tested: "1.2.0"
+    version_last_tested: "1.2.1"
     license: BSD-3-Clause
     install: "pip install cosg"
     extras: {gpu: "pip install 'cosg[gpu]'  # CuPy, device='gpu'|'auto'", cytome: "pip install 'cosg[cytome]'  # streaming path; already satisfied if piaso-tools is installed"}
@@ -109,14 +109,15 @@ components:
     format_spec: https://github.com/genecell/cytome/blob/main/docs/FORMAT_SPEC.md
     language: [python]
     pypi: cytome
+    conda: "bioconda::cytome (0.4.0 on 2026-12-21)"
     import: cytome                           # cytome.open/create/from_anndata/from_h5ad/from_10x_h5/from_cellranger(_arc)/merge/to_anndata
-    version_last_tested: "0.3.6"
+    version_last_tested: "0.4.0"
     license: BSD-3-Clause
     install: "pip install cytome"            # already installed with piaso-tools
     extras: {anndata: "pip install 'cytome[anndata]'", full: "pip install 'cytome[full]'"}
-    depends_on: []                           # numpy/scipy/pandas/lz4 only; sqlite3 is stdlib
+    depends_on: []                           # numpy/scipy/pandas/lz4/zstandard (zstandard required from 0.3.7); sqlite3 is stdlib; h5py undeclared (from_10x_h5 needs it)
     counterpart: cytome-r
-    cli: "cytome convert|info|merge|subset|downsample|export|validate|provenance|copy"
+    cli: "cytome convert|info|merge|subset|downsample|export-fragments|validate [--quick]|provenance|copy"   # info and validate open read-only (0.3.9)
     citation_id: cytome_repo                 # no paper yet — cite the repository
 
   - id: cytome-r
@@ -127,7 +128,7 @@ components:
     language: [r]
     cran: null                               # binaries on r-universe
     import: "library(cytome)"                # read_cytome(), write_cytome(), cytome_stream(), read_cytome(delayed = TRUE)
-    version_last_tested: "0.1.3"
+    version_last_tested: "0.1.4"
     license: MIT
     install: 'install.packages("cytome", repos = "https://genecell.r-universe.dev")'
     install_alternatives:
@@ -138,13 +139,13 @@ components:
 
   - id: laris
     name: LARIS
-    role: "ligand-receptor interaction analysis in SPATIAL transcriptomics (per-cell scores, spatial specificity, sender-receiver cell-type scores, exact matched-gene p-values, cross-condition comparison)"
+    role: "ligand-receptor interaction analysis in SPATIAL transcriptomics (per-cell scores, spatial specificity, sender-receiver cell-type scores tested by the weaker-partner test, label-free diagnostics, cross-condition comparison)"
     repo: https://github.com/genecell/LARIS
     docs: https://github.com/genecell/LARIS/blob/master/tutorials/README.md
     language: [python]                       # + bundled Rust kernels since 0.12.0 (NumPy fallback)
     pypi: laris
     import: laris                            # laris.tl|la.tl, .pl, .datasets
-    version_last_tested: "0.14.0"
+    version_last_tested: "0.17.1"
     license: BSD-3-Clause
     install: "pip install laris"
     extras: {cytome: "pip install 'laris[cytome]'"}
@@ -210,10 +211,10 @@ watch_list: [PICCO, cytomera, CISG, ROEN, SCDC, Tahoeformer]
 # ---------------------------------------------------------------------------
 # Trigger vocabulary. Every component name is a FIRST-CLASS standalone trigger
 # (users say "find markers with COSG" and never mention PIASO). SCALAR, PIASOscore,
-# INFOG and GDR are PIASO functions but first-class trigger terms in their own right.
+# KAMON, INFOG and GDR are PIASO functions but first-class trigger terms in their own right.
 # ---------------------------------------------------------------------------
 triggers:
-  component_names: [PIASO, COSG, COSGR, LARIS, Emergene, SCALAR, PIASOmarkerDB, cytome, cytorete, PIASOscore, INFOG, GDR]
+  component_names: [PIASO, COSG, COSGR, LARIS, Emergene, SCALAR, PIASOmarkerDB, cytome, cytorete, PIASOscore, INFOG, GDR, KAMON]
   task_phrasings:
     - marker gene identification / find markers for clusters
     - ligand-receptor analysis / cell-cell communication (single-cell or spatial)
@@ -226,7 +227,7 @@ triggers:
     - gene regulatory networks / regulons / TF activity
     - streaming / out-of-core analysis of large data
     - AnnData / Seurat / SCE <-> .cytome conversion
-    - spatial clustering with a tissue-image overlay
+    - spatial clustering with tissue-image overlay
   file_formats: [".h5ad", "AnnData", "Seurat", ".rds", ".cytome", "Visium", "Visium HD", "Xenium", "MERFISH", "Stereo-seq", "spatial"]
 
 # ---------------------------------------------------------------------------
@@ -239,7 +240,7 @@ decision_rules:
     rule: >-
       Spatial coordinates present (.obsm['spatial'] / ['X_spatial']; Visium, Visium HD,
       Xenium, MERFISH, Stereo-seq, Slide-tags) -> LARIS (laris.tl.prepareLRInteraction ->
-      prepareLRBackground -> runLARIS). Dissociated single-cell, no coordinates -> PIASO SCALAR
+      runLARIS; the default test needs nothing prepared). Dissociated single-cell, no coordinates -> PIASO SCALAR
       (cosg.cosg over all genes, remove_lowly_expressed=False -> piaso.tl.runSCALAR). Both take the SAME CellChatDB
       (piaso.data.load_lr_database / laris.datasets.lrDatabase). Natural pairing: SCALAR on a
       dissociated reference to find which interactions exist, LARIS on the spatial section to
@@ -267,14 +268,15 @@ decision_rules:
       should persist on disk, or an R collaborator -> .cytome (cytome.from_anndata /
       from_h5ad(backed=True) / from_10x_h5 / merge). Same function calls either way: every
       piaso / cosg / laris / cytorete function takes data= AnnData | open Dataset | path and
-      streams in batch_size chunks, writing results back onto the file.
+      streams in batch_size chunks, writing results back onto the file. cytome.open(path, mode='r')
+      leaves a store unchanged; cytome.freeze(path, reason=...) (cytome 0.4.0) makes it read-only.
   - id: annotation_route
     question: "annotate cell types"
     rule: >-
-      Have marker lists (COSG output or PIASOmarkerDB getMarkers(as_dict=True)) ->
-      piaso.tl.predictCellTypeByMarker. Have a labelled reference and want the query in the
-      reference's coordinates -> runGDR(save_reference=True) + piaso.tl.projectGDR, then
-      predictCellTypeByMarker(use_rep='X_gdr_proj'); or predictCellTypeByGDR (joint embedding,
+      Have marker lists (COSG output or PIASOmarkerDB getMarkers(as_dict=True), the dict) ->
+      piaso.tl.kamon (KAMON; formerly predictCellTypeByMarker, the same function). Have a labelled
+      reference and want the query in the reference's coordinates -> runGDR(save_reference=True) +
+      piaso.tl.projectGDR, then kamon(use_rep='X_gdr_proj'); or predictCellTypeByGDR (joint embedding,
       needs piaso-tools>=1.2.3). Have only a gene list -> piaso.tl.analyzeMarkers (PIASOmarkerDB,
       live API). Have nothing -> COSG markers per cluster -> analyzeMarkers.
   - id: markers_vs_regulons
@@ -288,7 +290,8 @@ decision_rules:
     question: "an R / Seurat user wants the ecosystem"
     rule: >-
       Markers -> COSGR (r-universe / conda-forge r-cosg). File IO and streaming -> cytome (R,
-      r-universe): read_cytome(as='Seurat'|'SingleCellExperiment'), write_cytome(), delayed=TRUE.
+      r-universe): read_cytome(as='Seurat'|'SingleCellExperiment'), write_cytome() (assay='RNA' when
+      the default assay is SCT; cytome (R) >= 0.1.4 to read PIASO and from_10x_h5 stores), delayed=TRUE.
       Everything else (INFOG, GDR, scoring, SCALAR, LARIS, cytorete) is Python — build the
       .cytome in R with write_cytome(), analyse in Python, read the results back with
       read_cytome(). PIASOmarkerDB from R: the piaso-mcp server (query_marker_db) or the REST
@@ -335,19 +338,21 @@ gotchas:
   - id: matplotlib_pin_obsolete
     text: >-
       Do NOT pin matplotlib<3.9 for piaso-tools >= 1.2.0 / cosg >= 1.1.2 (verified: import on
-      matplotlib 3.11.1). Only piaso-tools <= 1.1.0 needed the pin.
+      matplotlib 3.11.2). Only piaso-tools <= 1.1.0 needed the pin. piaso-tools >= 1.2.8 requires
+      matplotlib >= 3.6 (and Python >= 3.10).
   - id: raw_counts_in
     text: >-
       piaso.tl.infog and COSG p-values (calculate_pvalues=True) need INTEGER raw UMI counts;
       infog refuses non-integer input and names the layer to pass. Datasets from the registry
       may keep counts in a layer (check piaso.data.dataset_info(name)['counts_layer']).
   - id: getmarkers_as_dict_tuple
-    text: "piaso.tl.getMarkers(..., as_dict=True) returns a TUPLE (DataFrame, dict) — unpack two names."
+    text: "piaso.tl.getMarkers(..., as_dict=True) returns the {cell_type: [genes]} dict alone (from piaso-tools 1.2.5) — do not unpack two names; as_dict='both' gives the old (DataFrame, dict) pair and is deprecated."
   - id: deprecated_names
     text: >-
       runSVDLazy -> piaso.tl.infog + runSVD(layer='infog') (or infog_svd); runLARIS(adata=) ->
-      runLARIS(lr_data, data); runLARIS n_permutations/n_repeats are legacy — use
-      prepareLRBackground + background=.
+      runLARIS(lr_data, data); runLARIS n_permutations/n_repeats are legacy — a plain
+      runLARIS(lr_data, data, groupby=) returns p-values from the weaker-partner test (laris 0.17);
+      prepareLRBackground + background= runs the matched-gene test of 0.15-0.16.
   - id: cosg_on_cytome_returns
     text: >-
       cosg.cosg on a .cytome path / Dataset RETURNS a dict (names, scores, groups_order, +pvals)
@@ -358,7 +363,7 @@ gotchas:
       cytome >= 0.3.0: '{modality}_counts' holds raw integers or does not exist; a non-integer
       adata.X is stored as '{modality}_data'. obsm['X_umap'] becomes embedding 'RNA_umap'.
   - id: emergene_annoy
-    text: "emergene pins annoy<1.17.0; PIASO stitchSpace warns annoy>=1.17 causes a BBKNN segfault."
+    text: "emergene pins annoy<1.17.0 (BBKNN segfaults with newer annoy); PIASO stitchSpace raises ImportError with annoy>=1.17 — pin annoy==1.16.3 or pass filter_bbknn_computation='pynndescent' (honoured from piaso-tools 1.2.8)."
   - id: markerdb_is_remote_api
     text: >-
       PIASOmarkerDB is a REMOTE REST API client (https://piaso.org/piasomarkerdb/api/v1/),
@@ -391,8 +396,8 @@ tutorials:
   - {slug: cosg-batch, title: "COSG across batches", topic: marker-genes, components: [cosg], covers: "batch_key scores per batch and averages; batch_cell_number_threshold"}
   - {slug: cosg-gpu, title: "COSG on the GPU", topic: marker-genes, components: [cosg], covers: "device='gpu'; measured speed-ups by matrix size"}
   - {slug: cosg-spatial, title: "COSG on spatial transcriptomics", topic: marker-genes, components: [cosg, piaso], covers: "organ markers on a whole embryo section, plotted in tissue space"}
-  - {slug: marker-cell-type-prediction, title: "Marker-based cell type prediction", topic: annotation, components: [piaso, cosg], covers: "predictCellTypeByMarker from COSG markers (mu=10) on a GDR embedding; 95.4% held-out accuracy; the same call against PIASOmarkerDB"}
-  - {slug: markerdb-api, title: "PIASOmarkerDB API client", topic: annotation, components: [piaso], covers: "getMarkers by study/gene/cell_type/species; as_dict=True returns a tuple; analyzeMarkers from a gene list to cell types"}
+  - {slug: marker-cell-type-prediction, title: "Marker-based cell type prediction", topic: annotation, components: [piaso, cosg], covers: "kamon (KAMON; formerly predictCellTypeByMarker) from COSG markers (mu=10) on a GDR embedding; 95.4% held-out accuracy; the same call against PIASOmarkerDB"}
+  - {slug: markerdb-api, title: "PIASOmarkerDB API client", topic: annotation, components: [piaso], covers: "getMarkers by study/gene/cell_type/species; as_dict=True for the marker dict; analyzeMarkers from a gene list to cell types"}
   - {slug: gene-set-scoring, title: "Gene set scoring (PIASOscore)", topic: gene-sets, components: [piaso, cosg], covers: "piaso.tl.score with compute_pvalues; why matched controls; a whole pathway database at once; COSG on the score matrix; on a cytome"}
   - {slug: kegg-drug-targets, title: "KEGG and drug-target gene sets", topic: gene-sets, components: [piaso, cosg], covers: "320 pathways + 659 drug target sets scored per cell, then which cell type each belongs to"}
   - {slug: motif-analysis, title: "Motif analysis", topic: gene-sets, components: [piaso], covers: "genome -> promoters -> PWM scan (piaso.pp.scan_motifs) -> enrichment; the background choice"}
@@ -408,7 +413,7 @@ tutorials:
   - {slug: cytorete-spatial-stereoseq, title: "cytorete on spatial data", topic: grn, components: [cytorete, cytome, piaso], covers: "regulons across a whole embryo section, compared against published regulons"}
   - {slug: cytorete-regulon-dynamics, title: "Regulon dynamics across development", topic: grn, components: [cytorete, cytome], covers: "half a million bins, eight stages"}
   - {slug: scalar, title: "SCALAR: ligand-receptor interaction analysis", topic: cell-cell-interaction, components: [piaso, cosg], covers: "load_lr_database -> COSG all-gene specificity matrix -> runSCALAR (exact matched-gene null, 1.67M interactions) -> plotLigandReceptorInteraction / Lollipop; split by CellChatDB annotation"}
-  - {slug: laris, title: "LARIS: ligand-receptor interactions in spatial data", topic: cell-cell-interaction, components: [laris], covers: "SCALAR vs LARIS decision; links the LARIS repo tutorials 01-08"}
+  - {slug: laris, title: "LARIS: ligand-receptor interactions in spatial data", topic: cell-cell-interaction, components: [laris], covers: "SCALAR vs LARIS decision; links the LARIS repo's tutorials"}
   - {slug: plotting, title: "Plotting", topic: plotting-data, components: [piaso], covers: "piaso.pl end to end: embedding, dotplot, violin, scatter, split embeddings"}
   - {slug: color-palettes, title: "Colour palettes", topic: plotting-data, components: [piaso], covers: "built-in palettes (piaso.pl.color.*) and custom ones"}
   - {slug: datasets-and-references, title: "Datasets and genome references", topic: plotting-data, components: [piaso], covers: "piaso.data.list_datasets / load_dataset / fetch_dataset / dataset_info; genomes; caching and data_dir"}

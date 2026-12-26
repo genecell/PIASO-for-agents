@@ -29,14 +29,14 @@ import cytome, piaso, cosg
 ds = cytome.from_10x_h5("e18_v3_nuclei.h5", "e18.cytome", sample_name="E18")   # returns the OPEN dataset; keep using it
 ds.n_cells, ds.n_genes, sorted(ds.modalities)                                    # (5973, 32285, ['RNA'])
 
-# b) an .h5ad too large to load: stream it in
+# b) an .h5ad too large to load: stream it in (counts_layer="counts" when .X is normalized; honoured from 0.3.9)
 # ds = cytome.from_h5ad("big.h5ad", output="big.cytome", modality="RNA", backed=True, chunk_size=2048)
 
 # c) an AnnData already in memory (keeps layers, obsm as RNA_umap etc.)
 # ds = cytome.from_anndata(adata, modality="RNA", output="e18.cytome")
 
-# several samples -> one file
-# ds = cytome.merge(["s1.cytome", "s2.cytome"], output="merged.cytome", batch_key="sample_id")
+# several samples -> one file; each cell's input lands in cells['batch'] (batch_key="sample_id" would overwrite the sample)
+# ds = cytome.merge(["s1.cytome", "s2.cytome"], output="merged.cytome")
 ```
 **One writer per file**: use the returned Dataset; do not `cytome.open()` the same path while it
 is open. `ds.flush()` after your own writes, `ds.close()` at the end, `cytome.open(path)` to resume.
@@ -95,7 +95,7 @@ plausibly.
 cells = ds.cells.to_pandas()
 hi_c = np.percentile(cells["n_counts"], 99)
 keep = (~cells["leiden"].astype(str).isin(drop) & (cells["n_counts"] >= 500) & (cells["n_counts"] <= hi_c)
-        & (cells["n_genes"] >= 250) & ~(cells["is_doublet"].astype(bool) | (cells["scrublet_score"] > 0.3)))
+        & (cells["n_genes"] >= 250) & ~(cells["is_doublet"].fillna(False).astype(bool) | (cells["scrublet_score"] > 0.3)))
 piaso.pp.filter_cells(ds, mask=np.asarray(keep), inplace=False, output="e18_clean.cytome", overwrite=True)
 ds.close(); ds = cytome.open("e18_clean.cytome")
 
@@ -109,10 +109,13 @@ without writing.
 
 ## Step 6 — Annotation and scores, written back to the file
 
+`piaso.tl.kamon` (KAMON; formerly `predictCellTypeByMarker`, the same function) names the cells
+from a PIASOmarkerDB study:
+
 ```python
-markers_df, marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain_isocortex", as_dict=True)
-piaso.tl.predictCellTypeByMarker(ds, marker_gene_set=marker_sets, modality="RNA", cytome_layer="infog",
-                                 score_layer="infog", use_rep="X_svd", key_added="CellTypes")   # -> cells['CellTypes']
+marker_sets = piaso.tl.getMarkers(study="AllenWholeMouseBrain2023_isocortex", as_dict=True)   # {cell_type: [genes]}
+piaso.tl.kamon(ds, marker_gene_set=marker_sets, modality="RNA", cytome_layer="infog",
+               score_layer="infog", use_rep="X_svd", key_added="CellTypes")   # -> cells['CellTypes']
 ds.cells.to_pandas()["CellTypes"].value_counts().head()
 piaso.pl.embedding(ds, basis="X_umap", color="CellTypes"); piaso.pl.stackedBarplot(ds, groupby="CellTypes", splitby="leiden")
 
@@ -140,10 +143,12 @@ library(cytome)
 so  <- read_cytome("e18_clean.cytome", as = "Seurat")          # clusters, CellTypes, embeddings, graphs come along
 sce <- read_cytome("e18_clean.cytome", delayed = TRUE)         # out-of-core for scran / scuttle
 ```
-And back: `write_cytome(so, "from_r.cytome")` → any Python call above. See `components/cytome.md`.
+The store's counts are integers (from `from_10x_h5`), which cytome (R) reads from 0.1.4. And back:
+`write_cytome(so, "from_r.cytome")` → any Python call above. See `components/cytome.md`.
 
 ## Back to AnnData
 
 `adata = ds.to_anndata(modality="RNA")` restores `obsm['X_umap']`, `obsm['X_gdr']`,
 `layers['infog']` and the `cells` columns as `obs` — for anything that still wants an in-memory
-object.
+object. `layers=["infog"]` loads only the layers named and `layers=[]` reads `X` alone (cytome
+0.3.9); before 0.3.9, integer or boolean categoricals came back all-NaN.
